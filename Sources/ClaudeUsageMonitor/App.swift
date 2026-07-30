@@ -45,6 +45,10 @@ struct SyncState: Codable {
     var sessionResetsAt: Date?
     var weeklyPercent: Double?
     var weeklyResetsAt: Date?
+    /// The model-scoped weekly limit (e.g. Fable) from the API's `limits` array —
+    /// % of that model's own weekly allowance used, same semantics as weeklyPercent.
+    var topModelPercent: Double?
+    var topModelName: String?
     var lastFetchAt: Date?
     var lastFetchFailed: Bool = false
     var hasConnectedOnce: Bool = false
@@ -314,6 +318,8 @@ final class UsageMonitor: ObservableObject {
         var newSessionResets: Date?
         var newWeeklyPercent: Double?
         var newWeeklyResets: Date?
+        var newTopModelPercent: Double?
+        var newTopModelName: String?
 
         if let fiveHour = json["five_hour"] as? [String: Any] {
             newSessionPercent = (fiveHour["utilization"] as? NSNumber)?.doubleValue
@@ -322,6 +328,17 @@ final class UsageMonitor: ObservableObject {
         if let sevenDay = json["seven_day"] as? [String: Any] {
             newWeeklyPercent = (sevenDay["utilization"] as? NSNumber)?.doubleValue
             if let s = sevenDay["resets_at"] as? String { newWeeklyResets = UsageAPI.parseDate(s) }
+        }
+        // Model-scoped weekly limit (the top model's own allowance, e.g. Fable).
+        if let limits = json["limits"] as? [[String: Any]] {
+            for limit in limits where (limit["kind"] as? String) == "weekly_scoped" {
+                newTopModelPercent = (limit["percent"] as? NSNumber)?.doubleValue
+                if let scope = limit["scope"] as? [String: Any],
+                   let model = scope["model"] as? [String: Any] {
+                    newTopModelName = model["display_name"] as? String
+                }
+                break
+            }
         }
 
         guard let sessionPercent = newSessionPercent else {
@@ -359,6 +376,8 @@ final class UsageMonitor: ObservableObject {
         syncState.sessionResetsAt = newSessionResets
         syncState.weeklyPercent = newWeeklyPercent
         syncState.weeklyResetsAt = newWeeklyResets
+        syncState.topModelPercent = newTopModelPercent
+        syncState.topModelName = newTopModelName
         syncState.lastFetchAt = Date()
         syncState.lastFetchFailed = false
         syncState.hasConnectedOnce = true
@@ -711,6 +730,12 @@ struct MenuContentView: View {
                             Text(String(format: "Weekly: %.0f%%", weekly))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.6))
+                        }
+                        if let top = monitor.syncState.topModelPercent {
+                            Text(String(format: "Top Model: %.0f%%", top))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.6))
+                                .help("Weekly usage of \(monitor.syncState.topModelName ?? "the top model")'s own allowance")
                         }
                         if let resets = monitor.syncState.sessionResetsAt {
                             Text("New session at \(resets.formatted(date: .omitted, time: .shortened))")
