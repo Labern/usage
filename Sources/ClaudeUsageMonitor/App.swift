@@ -682,10 +682,6 @@ struct ParadoxLockup: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text("© \(String(Self.year)) PARADOXICA Ltd. · ★★★★★ × PARADOX™")
-                .font(.system(size: 10))
-                .foregroundStyle(.white.opacity(0.45))
-            Spacer()
             if let image = Self.image {
                 Image(nsImage: image)
                     .resizable()
@@ -693,6 +689,10 @@ struct ParadoxLockup: View {
                     .frame(height: 15)
                     .foregroundStyle(.white)
             }
+            Spacer()
+            Text("© \(String(Self.year)) PARADOXICA Ltd. · ★★★★★ × PARADOX™")
+                .font(.system(size: 10))
+                .foregroundStyle(.white.opacity(0.45))
         }
         // The whole mark is the click target, not just its inked pixels.
         .contentShape(Rectangle())
