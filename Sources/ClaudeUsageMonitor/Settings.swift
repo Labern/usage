@@ -86,6 +86,8 @@ struct AppBackground: View {
 struct AppSettings: Codable {
     var theme: AppTheme = .paradox
     var layout: AppLayout = .full
+    /// Size of the whole popover, 1 = as designed (0.85…1.3).
+    var textScale: Double = 1.0
     var showPercent: Bool = true
     var showLastTurn: Bool = false
     var showNextSession: Bool = true
@@ -119,6 +121,7 @@ struct AppSettings: Codable {
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
         newClaudeWindowShortcut = try c.decodeIfPresent(Bool.self, forKey: .newClaudeWindowShortcut) ?? d.newClaudeWindowShortcut
         newClaudeWindowFrame = try c.decodeIfPresent([Double].self, forKey: .newClaudeWindowFrame)
+        textScale = try c.decodeIfPresent(Double.self, forKey: .textScale) ?? d.textScale
     }
 }
 
@@ -477,6 +480,8 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
+                    TextScaleSlider(scale: binding(\.textScale))
+                        .padding(.top, 6)
                 }
 
                 VStack(alignment: .leading, spacing: 12) {

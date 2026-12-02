@@ -43,6 +43,7 @@ final class TurnHistoryAnalyzer: ObservableObject {
         ) else { return [] }
 
         var results: [TurnHistoryEntry] = []
+        var assistantLines = 0, parsedLines = 0   // Sentinel: if Claude Code's format moves, these part ways.
 
         for projectDir in projectDirs {
             guard projectDir.hasDirectoryPath else { continue }
@@ -61,7 +62,9 @@ final class TurnHistoryAnalyzer: ObservableObject {
                 guard let content = try? String(contentsOf: file, encoding: .utf8) else { continue }
                 var seenIDs = Set<String>()
                 for line in content.split(separator: "\n") {
+                    if line.contains("\"type\":\"assistant\"") { assistantLines += 1 }
                     guard let turn = parseTurnUsage(fromLine: String(line), sessionPath: file.path) else { continue }
+                    parsedLines += 1
                     guard turn.timestamp >= cutoff else { continue }
                     guard !seenIDs.contains(turn.id) else { continue }
                     seenIDs.insert(turn.id)
@@ -74,6 +77,9 @@ final class TurnHistoryAnalyzer: ObservableObject {
             }
         }
 
+        if assistantLines >= 20 && parsedLines == 0 {
+            Sentinel.report("usage-jsonl-format", detail: "\(assistantLines) assistant lines, none parsed")
+        }
         return results.sorted { $0.timestamp > $1.timestamp }
     }
 }

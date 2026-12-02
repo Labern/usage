@@ -113,6 +113,7 @@ struct ParadoxSettingsView: View {
                     BrandSegment(options: AppLayout.allCases, label: { $0 == .minimalist ? "Minimal" : $0.label },
                                  selection: bind(\.layout))
                 }
+                row("Size") { TextScaleSlider(scale: bind(\.textScale), compact: true) }
                 if proposal == .remove {
                     note("Full and Minimal could go too: the old designs, kept only for the old look.")
                 }
@@ -252,5 +253,32 @@ struct SettingsSample: View {
 
     var body: some View {
         ParadoxSettingsView(settings: $settings, proposal: proposal, menuBarText: "91%  ›  New session at 23:29", percent: 91)
+    }
+}
+
+/// "Size": the whole popover from 85% to 130% (the size Labern liked in the
+/// mock-ups), in steps of 5; 100% is the design size. Small and large "Aa" at
+/// the ends, the value as a percentage.
+struct TextScaleSlider: View {
+    @Binding var scale: Double
+    var compact = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if !compact {
+                Text("Size").font(.system(size: 13)).foregroundStyle(.white.opacity(0.9))
+                Spacer(minLength: 8)
+            }
+            Text("Aa").font(.system(size: 10)).foregroundStyle(Brand.muted)
+            Slider(value: $scale, in: 0.85...1.3, step: 0.05)
+                .controlSize(.small)
+                .tint(Brand.ink)
+                .frame(width: compact ? 120 : 160)
+            Text("Aa").font(.system(size: 15)).foregroundStyle(Brand.muted)
+            Text("\(Int((scale * 100).rounded()))%").font(.system(size: 11)).monospacedDigit()
+                .foregroundStyle(Brand.muted).frame(width: 36, alignment: .trailing)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text("Popover size"))
     }
 }

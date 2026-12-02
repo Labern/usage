@@ -525,6 +525,8 @@ func renderParadoxMockups(to folder: String) {
     save(SettingsSample(), as: "settings-redesign", in: dir)
     save(SettingsSample(proposal: .add), as: "settings-add", in: dir)
     save(SettingsSample(proposal: .remove), as: "settings-remove", in: dir)
+    save(ScaledToFit(scale: 1.3) { ParadoxPopoverContent(data: .sample, variant: .classicRight) }, as: "size-130", in: dir)
+    save(ScaledToFit(scale: 0.85) { ParadoxPopoverContent(data: .sample, variant: .classicRight) }, as: "size-85", in: dir)
     var out = ParadoxPopoverData.sample
     out.percent = 100
     out.limit = LimitNoticeData(newSession: "23:30", refillIn: "48 min", wrapping: true)
@@ -560,4 +562,34 @@ private func save<V: View>(_ view: V, as name: String, in dir: URL) {
     let url = dir.appendingPathComponent("usage-\(name).png")
     try? png.write(to: url)
     print(url.path)
+}
+
+// MARK: - Popover size
+
+/// Draws its content at its natural size, scaled, and reports the scaled size
+/// so the popover itself grows or shrinks with it. Vector all the way: text
+/// and the wheel stay sharp at any scale.
+struct ScaledToFit<Content: View>: View {
+    let scale: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScaleLayout(scale: scale) {
+            content().scaleEffect(scale, anchor: .topLeading)
+        }
+    }
+}
+
+private struct ScaleLayout: Layout {
+    let scale: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let natural = child.sizeThatFits(.unspecified)
+        return CGSize(width: natural.width * scale, height: natural.height * scale)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: .unspecified)
+    }
 }

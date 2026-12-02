@@ -146,29 +146,29 @@ extension UsageMonitor {
     }
 }
 
-/// Out of usage: a small white card, black type, four lines at most.
+/// Out of usage: "Tokens < 0" on a small white label, the times beneath it
+/// on the black, like the facts beside the wheel.
 struct LimitNotice: View {
     let notice: LimitNoticeData
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("Tokens < 0").font(Brand.sans(13, medium: true))
-            if let time = notice.newSession { pair("New session at:", time) }
-            if let wait = notice.refillIn { pair("Refill in:", wait) }
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Tokens < 0").font(Brand.sans(12, medium: true)).foregroundStyle(Brand.ground)
+                .padding(.horizontal, 7).padding(.vertical, 3)
+                .background(Brand.ink)
+                .padding(.bottom, 4)
+            if let time = notice.newSession { pair("New session at", time) }
+            if let wait = notice.refillIn { pair("Refill in", wait) }
             if notice.wrapping {
-                Text("Wrapping up…").font(Brand.sans(12)).foregroundStyle(Color(white: 0.4))
+                Text("Wrapping up…").font(Brand.sans(12)).foregroundStyle(Brand.muted)
             }
         }
-        .foregroundStyle(Brand.ground)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(Brand.ink)
     }
 
     private func pair(_ label: String, _ value: String) -> some View {
-        (Text(label + " ").foregroundColor(Color(white: 0.4)) + Text(value))
-            .font(Brand.sans(12)).monospacedDigit()
+        (Text(label + " ").foregroundColor(Brand.muted) + Text(value).foregroundColor(Brand.ink))
+            .font(Brand.sans(13)).monospacedDigit()
     }
 }
 

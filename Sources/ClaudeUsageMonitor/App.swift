@@ -326,7 +326,13 @@ final class UsageMonitor: ObservableObject {
                     self.syncState.lastFetchFailed = true
                     saveSyncState(self.syncState)
                     self.statusMessage = "Auto-sync failed: \(error.localizedDescription)"
+                    // Sentinel: the endpoint itself misbehaving for an hour (not a lapsed sign-in, not being offline).
+                    let e = error as NSError
+                    if e.domain == "UsageAPI", e.code == 5 || (e.code >= 300 && e.code != 401 && e.code != 403) {
+                        Sentinel.failing("usage-api-status", detail: e.code == 5 ? "not JSON" : "HTTP \(e.code)")
+                    }
                 case .success(let json):
+                    Sentinel.fine("usage-api-status")
                     self.applyUsageJSON(json)
                 }
             }
@@ -341,6 +347,11 @@ final class UsageMonitor: ObservableObject {
         var newTopModelPercent: Double?
         var newTopModelName: String?
 
+        // Sentinel: the fields the headline number comes from. If they go, the API changed under us.
+        let five = json["five_hour"] as? [String: Any], seven = json["seven_day"] as? [String: Any]
+        if five?["utilization"] == nil || seven?["utilization"] == nil {
+            Sentinel.report("usage-api-shape", detail: "top-level keys: " + json.keys.sorted().joined(separator: ", "))
+        }
         if let fiveHour = json["five_hour"] as? [String: Any] {
             newSessionPercent = (fiveHour["utilization"] as? NSNumber)?.doubleValue
             if let s = fiveHour["resets_at"] as? String { newSessionResets = UsageAPI.parseDate(s) }
@@ -740,14 +751,18 @@ struct MenuContentView: View {
     @ObservedObject var monitor: UsageMonitor
     @State private var pulse = false
 
-    @ViewBuilder
     var body: some View {
-        if monitor.settings.layout == .paradox {
-            ParadoxPopover(monitor: monitor)
-        } else if monitor.settings.layout == .paradoxCentred {
-            ParadoxPopover(monitor: monitor, variant: .centred)
-        } else {
-            standardBody
+        // The whole popover, wheel included, at the size chosen in Settings.
+        ScaledToFit(scale: CGFloat(monitor.settings.textScale)) {
+            Group {
+                if monitor.settings.layout == .paradox {
+                    ParadoxPopover(monitor: monitor)
+                } else if monitor.settings.layout == .paradoxCentred {
+                    ParadoxPopover(monitor: monitor, variant: .centred)
+                } else {
+                    standardBody
+                }
+            }
         }
     }
 
