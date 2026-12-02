@@ -682,12 +682,19 @@ struct ParadoxLockup: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
+            // An author's credit, like "A film by …": A [lockup] app.
             if let image = Self.image {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(height: 15)
-                    .foregroundStyle(.white)
+                HStack(alignment: .center, spacing: 5) {
+                    Text("A")
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(height: 15)
+                        .foregroundStyle(.white)
+                    Text("app")
+                }
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.6))
             }
             Spacer()
             Text("© \(String(Self.year)) PARADOXICA Ltd. · ★★★★★ × PARADOX™")
