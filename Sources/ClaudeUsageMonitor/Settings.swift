@@ -530,6 +530,23 @@ struct SettingsView: View {
                 Divider().background(Color.white.opacity(0.1))
 
                 VStack(alignment: .leading, spacing: 12) {
+                    Text("CLAUDE").font(.system(size: 14, weight: .bold)).foregroundStyle(.white.opacity(0.5))
+                    Toggle("⇧⌘N  →  New Claude window", isOn: Binding(
+                        get: { monitor.settings.newClaudeWindowShortcut },
+                        set: { newValue in
+                            monitor.settings.newClaudeWindowShortcut = newValue
+                            monitor.persistSettings()
+                            ClaudeNewWindowShortcut.apply(enabled: newValue)
+                            monitor.onNewClaudeWindowShortcutChanged?()
+                            if newValue { ClaudeNewWindowShortcut.hasAccessibility(prompt: true) }
+                        }
+                    ))
+                    .font(.system(size: 15))
+                    .toggleStyle(.checkbox)
+                    .foregroundStyle(.white.opacity(0.9))
+                }
+
+                VStack(alignment: .leading, spacing: 12) {
                     Text("STARTUP").font(.system(size: 14, weight: .bold)).foregroundStyle(.white.opacity(0.5))
                     Toggle("Launch at login", isOn: Binding(
                         get: { monitor.settings.launchAtLogin },

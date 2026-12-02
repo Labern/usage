@@ -714,11 +714,18 @@ struct MenuContentView: View {
             AppBackground()
 
             VStack(alignment: .leading, spacing: 18) {
+                // Minimalist keeps only the gauge, three recent turns and the
+                // branding, with a cog and Quit in the header. The connect
+                // panel still appears when it's needed: not connected yet,
+                // or the last sync failed.
+                let minimalist = monitor.settings.layout == .minimalist
+
                 HStack {
                     Text("Usage")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(.white)
                     Spacer()
+                    if !minimalist {
                     Button {
                         monitor.openInsights()
                     } label: {
@@ -737,6 +744,7 @@ struct MenuContentView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Turn history")
+                    }
                     Button {
                         monitor.openSettings()
                     } label: {
@@ -746,12 +754,19 @@ struct MenuContentView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Settings")
+                    if minimalist {
+                        Button("Quit") { NSApplication.shared.terminate(nil) }
+                            .font(.system(size: 13))
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.white.opacity(0.6))
+                    } else {
                     Circle()
                         .fill(Color.accentTeal)
                         .frame(width: 9, height: 9)
                         .opacity(pulse ? 1 : 0.3)
                         .animation(.easeInOut(duration: 1).repeatForever(autoreverses: true), value: pulse)
                         .onAppear { pulse = true }
+                    }
                 }
 
                 HStack(spacing: 20) {
@@ -789,7 +804,7 @@ struct MenuContentView: View {
                         Text("RECENT TURNS")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(.white.opacity(0.45))
-                        ForEach(Array(monitor.recentTurns.prefix(5))) { turn in
+                        ForEach(Array(monitor.recentTurns.prefix(minimalist ? 3 : 5))) { turn in
                             RecentTurnRow(
                                 turn: turn,
                                 calibrationFactor: monitor.syncState.calibrationFactor,
@@ -800,11 +815,6 @@ struct MenuContentView: View {
                         }
                     }
                 }
-
-                // Minimalist keeps only the gauge, the recent turns and the
-                // footer. The connect panel still appears there when it's
-                // needed: not connected yet, or the last sync failed.
-                let minimalist = monitor.settings.layout == .minimalist
 
                 if !minimalist, let predicted = sessionRunOutEstimate(
                     percent: monitor.syncState.sessionPercent,
@@ -832,6 +842,7 @@ struct MenuContentView: View {
                     PhoneDashboardPanel(monitor: monitor)
                 }
 
+                if !minimalist {
                 Divider().background(Color.white.opacity(0.1))
                 HStack {
                     Text("\(monitor.turnCount) turns tracked locally")
@@ -858,6 +869,7 @@ struct MenuContentView: View {
                 .toggleStyle(.checkbox)
                 .foregroundStyle(.white.opacity(0.75))
                 .help("Works while Claude is the front app. Needs Usage switched on in System Settings → Privacy & Security → Accessibility.")
+                }
 
                 Divider().background(Color.white.opacity(0.1))
                 Button {
