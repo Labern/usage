@@ -37,6 +37,9 @@ struct AppSettings: Codable {
     var launchAtLogin: Bool = true
     /// ⇧⌘N in the Claude desktop app opens a new Claude window. On by default.
     var newClaudeWindowShortcut: Bool = true
+    /// Where the user last left a ⇧⌘N window: x, y, width, height in
+    /// Accessibility coordinates. nil until they move one.
+    var newClaudeWindowFrame: [Double]?
 
     static let defaultSettings = AppSettings()
 
@@ -55,6 +58,7 @@ struct AppSettings: Codable {
         separatorStyle = try c.decodeIfPresent(SeparatorStyle.self, forKey: .separatorStyle) ?? d.separatorStyle
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
         newClaudeWindowShortcut = try c.decodeIfPresent(Bool.self, forKey: .newClaudeWindowShortcut) ?? d.newClaudeWindowShortcut
+        newClaudeWindowFrame = try c.decodeIfPresent([Double].self, forKey: .newClaudeWindowFrame)
     }
 }
 
@@ -127,6 +131,124 @@ enum ClaudeNewWindowShortcut {
             }
         }
         return false
+    }
+
+    // MARK: Placing the new window
+
+    /// Step between stacked windows, so a second and third never hide the first.
+    private static let cascadeStep: CGFloat = 30
+    /// Windows this run of Usage has placed, with the frame it gave each.
+    /// If one has moved since, the user moved it — and that becomes the spot.
+    private static var placed: [(window: AXUIElement, frame: CGRect)] = []
+
+    /// ⇧⌘N: opens the window, then puts it where the user last left one
+    /// (the right half of the screen the first time), stepping each extra
+    /// window down and right. All frames here are in Accessibility
+    /// coordinates: origin at the top-left of the primary screen, y down.
+    static func openNewWindow() {
+        noteUserMoves()
+        guard let claude = NSRunningApplication.runningApplications(withBundleIdentifier: claudeBundleID as String).first else { return }
+        let app = AXUIElementCreateApplication(claude.processIdentifier)
+        let before = windows(of: app)
+        guard pressMenuItem() else { return }
+        waitForNewWindow(app: app, before: before, triesLeft: 40)
+    }
+
+    private static func waitForNewWindow(app: AXUIElement, before: [AXUIElement], triesLeft: Int) {
+        let now = windows(of: app)
+        if let new = now.first(where: { w in !before.contains(where: { CFEqual($0, w) }) }) {
+            place(new, among: before)
+            return
+        }
+        guard triesLeft > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            waitForNewWindow(app: app, before: before, triesLeft: triesLeft - 1)
+        }
+    }
+
+    private static func place(_ window: AXUIElement, among others: [AXUIElement]) {
+        let screen = screenBounds(containing: others.compactMap(frame(of:)).first?.origin)
+        let saved = sharedMonitor.settings.newClaudeWindowFrame
+        let base: CGRect
+        if let s = saved, s.count == 4, screen.intersects(CGRect(x: s[0], y: s[1], width: s[2], height: s[3])) {
+            base = CGRect(x: s[0], y: s[1], width: s[2], height: s[3])
+        } else {
+            // First time (or the saved spot is on a screen that's gone): right half.
+            base = CGRect(x: screen.midX, y: screen.minY, width: screen.width / 2, height: screen.height)
+        }
+        // First free step: no other Claude window already has its corner there.
+        let taken = others.compactMap(frame(of:)).map(\.origin)
+        var k = 0
+        while k < 12, taken.contains(where: { abs($0.x - (base.minX + CGFloat(k) * cascadeStep)) < 8
+                                              && abs($0.y - (base.minY + CGFloat(k) * cascadeStep)) < 8 }) {
+            k += 1
+        }
+        let shift = CGFloat(k) * cascadeStep
+        var target = base.offsetBy(dx: shift, dy: shift)
+        // Stay on screen by trimming the far edges, so the step still shows.
+        target.size.width = max(360, min(target.width, screen.maxX - target.minX))
+        target.size.height = max(300, min(target.height, screen.maxY - target.minY))
+
+        setFrame(target, of: window)
+        // The window can still be settling as it opens; set it once more.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            setFrame(target, of: window)
+            placed.append((window, frame(of: window) ?? target))
+        }
+    }
+
+    /// Called before each new window and whenever the front app changes: if a
+    /// window Usage placed has been moved or resized, remember that frame.
+    static func noteUserMoves() {
+        var moved: CGRect?
+        placed = placed.compactMap { entry in
+            guard let current = frame(of: entry.window) else { return nil } // closed
+            if abs(current.minX - entry.frame.minX) > 4 || abs(current.minY - entry.frame.minY) > 4
+                || abs(current.width - entry.frame.width) > 4 || abs(current.height - entry.frame.height) > 4 {
+                moved = current
+                return (entry.window, current)
+            }
+            return entry
+        }
+        if let m = moved {
+            sharedMonitor.settings.newClaudeWindowFrame = [m.minX, m.minY, m.width, m.height].map { Double($0) }
+            sharedMonitor.persistSettings()
+        }
+    }
+
+    private static func windows(of app: AXUIElement) -> [AXUIElement] {
+        (axValue(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+    }
+
+    private static func frame(of window: AXUIElement) -> CGRect? {
+        guard let p = axValue(window, kAXPositionAttribute), let s = axValue(window, kAXSizeAttribute) else { return nil }
+        var point = CGPoint.zero, size = CGSize.zero
+        AXValueGetValue(p as! AXValue, .cgPoint, &point)
+        AXValueGetValue(s as! AXValue, .cgSize, &size)
+        return CGRect(origin: point, size: size)
+    }
+
+    private static func setFrame(_ frame: CGRect, of window: AXUIElement) {
+        var point = frame.origin, size = frame.size
+        guard let p = AXValueCreate(.cgPoint, &point), let s = AXValueCreate(.cgSize, &size) else { return }
+        // Position, size, position: a window resized near a screen edge can
+        // be nudged by the system, so the position is set again last.
+        AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, p)
+        AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, s)
+        AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, p)
+    }
+
+    /// Usable area (no menu bar, no Dock) of the screen holding `point`, in
+    /// Accessibility coordinates. AppKit measures y up from the bottom of the
+    /// primary screen; Accessibility measures down from its top.
+    private static func screenBounds(containing point: CGPoint?) -> CGRect {
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        let flipped = NSScreen.screens.map { s -> CGRect in
+            let v = s.visibleFrame
+            return CGRect(x: v.minX, y: primaryHeight - v.maxY, width: v.width, height: v.height)
+        }
+        if let point = point, let hit = flipped.first(where: { $0.insetBy(dx: -1, dy: -40).contains(point) }) { return hit }
+        return flipped.first ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
     }
 
     private static func axValue(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {

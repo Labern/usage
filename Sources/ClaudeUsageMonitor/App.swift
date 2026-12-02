@@ -986,7 +986,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let id = hotKeyID.id
                 DispatchQueue.main.async {
                     if id == AppDelegate.newClaudeWindowHotKeyID {
-                        ClaudeNewWindowShortcut.pressMenuItem()
+                        ClaudeNewWindowShortcut.openNewWindow()
                     } else {
                         delegate.toggle()
                     }
@@ -1020,6 +1020,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
             ) { [weak self] _ in self?.syncNewClaudeWindowHotKey() }
         }
+        ClaudeNewWindowShortcut.noteUserMoves()
         let claudeIsFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
             == (ClaudeNewWindowShortcut.claudeBundleID as String)
         let wanted = sharedMonitor.settings.newClaudeWindowShortcut && claudeIsFront
