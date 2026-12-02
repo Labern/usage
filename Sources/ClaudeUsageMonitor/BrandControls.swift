@@ -22,7 +22,7 @@ enum ControlsStyle: String, CaseIterable {
 }
 
 extension Brand {
-    nonisolated(unsafe) static var controlsStyle: ControlsStyle = .original
+    nonisolated(unsafe) static var controlsStyle: ControlsStyle = .words
 }
 
 /// Grey → white on hover, with an optional eighth-turn for a glyph.

@@ -594,6 +594,8 @@ func renderParadoxMockups(to folder: String) {
     }
     Brand.controlsStyle = .original
     save(SettingsSample(), as: "settings-redesign", in: dir)
+    save(FeedbackCard(m: FeedbackModel()).padding(20), as: "feedback", in: dir)
+    save(ManualPage(scrolls: false).frame(width: 760), as: "manual", in: dir)
     save(SettingsSample(proposal: .add), as: "settings-add", in: dir)
     save(SettingsSample(proposal: .remove), as: "settings-remove", in: dir)
     save(ScaledToFit(scale: 1.3) { ParadoxPopoverContent(data: .sample, variant: .classicRight) }, as: "size-130", in: dir)

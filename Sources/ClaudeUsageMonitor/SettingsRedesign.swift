@@ -205,10 +205,12 @@ struct ParadoxSettingsView: View {
                     BrandSwitch(isOn: bind(\.launchAtLogin, then: onLoginChange), label: "Open at login")
                 }
             }
+
+            // The very bottom: Feedback and the Manual, as in Focus.
+            FeedbackManualRow().padding(.top, 28)
         }
         .padding(.horizontal, 28)
-        // Room for the window's close button, which floats over the content.
-        .padding(.top, 40)
+        .padding(.top, 22)
         .padding(.bottom, 30)
         .frame(width: 420)
         .background(Brand.ground)

@@ -648,8 +648,11 @@ struct SettingsView: View {
     }
 }
 
-final class SettingsWindowController {
+final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
+
+    /// Settings closes when it loses focus, like a popover. ⌘W and Esc close it too.
+    func windowDidResignKey(_ notification: Notification) { window?.close() }
 
     func show(monitor: UsageMonitor, anchorFrame: NSRect?, side: WindowSide) {
         if let window = window {
@@ -659,8 +662,8 @@ final class SettingsWindowController {
         }
         let hosting = NSHostingController(rootView: LiveSettingsView(monitor: monitor))
         let window = NSWindow(contentViewController: hosting)
-        // No title bar: the black page runs to the top edge, the title is
-        // hidden, and only the close button stays, floating over the page.
+        // No title bar and no window buttons: the black page runs to the top
+        // edge. It closes when it loses focus (see windowDidResignKey).
         window.title = "Usage Settings"
         window.styleMask = [.titled, .closable, .fullSizeContentView]
         window.titleVisibility = .hidden
@@ -668,8 +671,10 @@ final class SettingsWindowController {
         window.isMovableByWindowBackground = true
         window.standardWindowButton(.miniaturizeButton)?.isHidden = true
         window.standardWindowButton(.zoomButton)?.isHidden = true
+        window.standardWindowButton(.closeButton)?.isHidden = true
         window.backgroundColor = .black
         window.isReleasedWhenClosed = false
+        window.delegate = self
         applyDarkAppearance(window)
         // NSWindow(contentViewController:) can pick up a stale/default frame
         // before SwiftUI's `.frame()` modifier has actually laid out — fixing
