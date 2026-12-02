@@ -758,7 +758,7 @@ struct MenuContentView: View {
                 if monitor.settings.layout == .paradox {
                     ParadoxPopover(monitor: monitor)
                 } else if monitor.settings.layout == .paradoxCentred {
-                    ParadoxPopover(monitor: monitor, variant: .centred)
+                    ParadoxPopover(monitor: monitor, variant: .centredStack)
                 } else {
                     standardBody
                 }

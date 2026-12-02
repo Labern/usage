@@ -136,9 +136,16 @@ enum ParadoxVariant: String, CaseIterable {
     /// Classic with the Minimalist layout's footer: the bracketed lockup and
     /// the long legal line.
     case classicBracket
+    /// Everything the classic layout shows, with the wheel centred and the
+    /// session details centred beneath it.
+    case centredStack
+    /// The same, with the details beneath the wheel in two columns.
+    case centredColumns
     case centred, split, bare
 
-    var isClassic: Bool { [.classic, .classicRight, .classicFooter, .classicTitle, .classicBracket].contains(self) }
+    var isClassic: Bool {
+        [.classic, .classicRight, .classicFooter, .classicTitle, .classicBracket, .centredStack, .centredColumns].contains(self)
+    }
 }
 
 // MARK: - The layout
@@ -177,7 +184,7 @@ struct ParadoxPopoverContent: View {
                 controls
             }
             switch variant {
-            case .classic, .classicRight, .classicFooter, .classicTitle, .classicBracket: EmptyView()
+            case .classic, .classicRight, .classicFooter, .classicTitle, .classicBracket, .centredStack, .centredColumns: EmptyView()
             case .centred: centred
             case .split: split
             case .bare: bare
@@ -261,6 +268,9 @@ struct ParadoxPopoverContent: View {
                 }
             }
 
+            if variant == .centredStack || variant == .centredColumns {
+                centredDetails.padding(.top, 30)
+            } else {
             HStack(alignment: .center, spacing: 28) {
                 GaugeView(percent: data.percent)
                 Spacer(minLength: 0)
@@ -282,6 +292,7 @@ struct ParadoxPopoverContent: View {
                 }
             }
             .padding(.top, 36)
+            }
 
             if let title = data.connectTitle {
                 Button(title, action: onConnect)
@@ -316,7 +327,8 @@ struct ParadoxPopoverContent: View {
 
             notices
             rule.padding(.top, 24)
-            if variant == .classicFooter {
+            // Centred keeps the cog and Quit at the bottom right.
+            if [.classicFooter, .centredStack, .centredColumns].contains(variant) {
                 HStack(alignment: .center) {
                     Button(action: onMark) {
                         VStack(alignment: .leading, spacing: 7) {
@@ -365,6 +377,47 @@ struct ParadoxPopoverContent: View {
 
     private var settingsAndQuit: some View {
         PopoverControls(onSettings: onSettings, onQuit: onQuit)
+    }
+
+    /// The wheel centred, then the same details as beside it in the classic
+    /// layout: centred in one stack, or in two columns.
+    private var centredDetails: some View {
+        VStack(spacing: 0) {
+            GaugeView(percent: data.percent)
+            if variant == .centredStack {
+                VStack(spacing: 0) {
+                    sessionBlock(alignment: .center)
+                    weekBlock(alignment: .center).padding(.top, 18)
+                }
+                .padding(.top, 26)
+            } else {
+                HStack(alignment: .top) {
+                    sessionBlock(alignment: .leading)
+                    Spacer(minLength: 16)
+                    weekBlock(alignment: .trailing)
+                }
+                .padding(.top, 28)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func sessionBlock(alignment: HorizontalAlignment) -> some View {
+        if let time = data.newSession {
+            VStack(alignment: alignment, spacing: 5) {
+                Text("New session").font(Brand.sans(13)).foregroundStyle(Brand.muted)
+                Text(time).font(Brand.sans(22)).monospacedDigit().foregroundStyle(Brand.ink)
+                if let until = data.sessionIn { fact("In", until) }
+            }
+        }
+    }
+
+    private func weekBlock(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 7) {
+            if let weekly = data.weekly { fact("Weekly", String(format: "%.0f%%", weekly)) }
+            if let top = data.top { fact("Top Model", String(format: "%.0f%%", top)) }
+        }
     }
 
     // MARK: A — centred, ruled
@@ -516,6 +569,8 @@ func renderParadoxMockups(to folder: String) {
         ("title-graphik-semibold", .classicRight, "Graphik-Semibold"),
         ("centred", .centred, "Canela-Regular"),
         ("footer-bracket", .classicBracket, "Canela-Regular"),
+        ("centred-stack", .centredStack, "Canela-Regular"),
+        ("centred-columns", .centredColumns, "Canela-Regular"),
     ]
     for style in ControlsStyle.allCases where style != .original {
         Brand.controlsStyle = style
