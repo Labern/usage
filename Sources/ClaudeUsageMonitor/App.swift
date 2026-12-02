@@ -681,17 +681,18 @@ struct ParadoxLockup: View {
     private static let year = Calendar.current.component(.year, from: Date())
 
     var body: some View {
-        VStack(spacing: 6) {
+        HStack(alignment: .center, spacing: 8) {
+            Text("© \(String(Self.year)) PARADOXICA Ltd. · ★★★★★ × PARADOX™")
+                .font(.system(size: 10))
+                .foregroundStyle(.white.opacity(0.45))
+            Spacer()
             if let image = Self.image {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(height: 20)
+                    .frame(height: 15)
                     .foregroundStyle(.white)
             }
-            Text("© \(String(Self.year)) PARADOXICA Ltd. · ★★★★★ × PARADOX™")
-                .font(.system(size: 10))
-                .foregroundStyle(.white.opacity(0.45))
         }
         // The whole mark is the click target, not just its inked pixels.
         .contentShape(Rectangle())
@@ -843,17 +844,13 @@ struct MenuContentView: View {
                 .foregroundStyle(.white.opacity(0.75))
                 .help("Works inside the Claude app. A change applies the next time Claude opens.")
 
-                HStack {
-                    Spacer()
-                    Button {
-                        NSWorkspace.shared.open(URL(string: "https://paradoxica.co.uk")!)
-                    } label: {
-                        ParadoxLockup()
-                    }
-                    .buttonStyle(.plain)
-                    .help("paradoxica.co.uk")
-                    Spacer()
+                Button {
+                    NSWorkspace.shared.open(URL(string: "https://paradoxica.co.uk")!)
+                } label: {
+                    ParadoxLockup()
                 }
+                .buttonStyle(.plain)
+                .help("paradoxica.co.uk")
             }
             .padding(20)
         }
