@@ -93,8 +93,9 @@ final class FeatureWatcher {
 // MARK: - The out-of-usage notice
 
 struct LimitNoticeData: Equatable {
-    var title: String
-    var lines: [String]
+    var newSession: String?
+    var refillIn: String?
+    var wrapping: Bool
 }
 
 extension UsageMonitor {
@@ -122,27 +123,14 @@ extension UsageMonitor {
 
     var limitNotice: LimitNoticeData? {
         guard let event = activeLimit else { return nil }
-        let time: (Date) -> String = { date in
+        let resets = event.resetsAt
+            ?? (limitTypeName(event.limitType) == "weekly" ? syncState.weeklyResetsAt : syncState.sessionResetsAt)
+        let time = resets.map { date in
             Calendar.current.isDateInToday(date)
                 ? date.formatted(date: .omitted, time: .shortened)
                 : date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
         }
-        let kind = limitTypeName(event.limitType)
-        let resets = event.resetsAt ?? (kind == "weekly" ? syncState.weeklyResetsAt : syncState.sessionResetsAt)
-        var lines: [String] = []
-        if isWrappingUp { lines.append("Claude is wrapping up what it was doing.") }
-        if kind != "weekly", let weekly = syncState.weeklyPercent {
-            var line = String(format: "Weekly: %.0f%% left", max(0, 100 - weekly))
-            if let w = syncState.weeklyResetsAt { line += " · resets \(time(w))" }
-            lines.append(line)
-        }
-        if let top = syncState.topModelPercent {
-            lines.append(String(format: "%@: %.0f%% left", syncState.topModelName.map(prettyModelName) ?? "Top model", max(0, 100 - top)))
-        }
-        return LimitNoticeData(
-            title: resets.map { "Out of \(kind) usage until \(time($0))" } ?? "Out of \(kind) usage",
-            lines: lines
-        )
+        return LimitNoticeData(newSession: time, refillIn: resets.map(durationUntil), wrapping: isWrappingUp)
     }
 
     var unseenFeatures: [FeatureFinding] { claudeFeatures.filter { !$0.seen } }
@@ -158,32 +146,29 @@ extension UsageMonitor {
     }
 }
 
-/// A hairline box: the title in white, each line in grey. A quiet pulse on the
-/// dot while Claude is wrapping up; Reduce Motion holds it still.
+/// Out of usage: a small white card, black type, four lines at most.
 struct LimitNotice: View {
     let notice: LimitNoticeData
-    var wrapping: Bool = false
-    @State private var pulse = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Circle().fill(Brand.ink).frame(width: 5, height: 5)
-                    .opacity(wrapping && pulse ? 0.25 : 1)
-                Text(notice.title).font(Brand.sans(13)).foregroundStyle(Brand.ink)
-            }
-            ForEach(notice.lines, id: \.self) { line in
-                Text(line).font(Brand.sans(12)).foregroundStyle(Brand.muted).padding(.leading, 13)
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Tokens < 0").font(Brand.sans(13, medium: true))
+            if let time = notice.newSession { pair("New session at:", time) }
+            if let wait = notice.refillIn { pair("Refill in:", wait) }
+            if notice.wrapping {
+                Text("Wrapping up…").font(Brand.sans(12)).foregroundStyle(Color(white: 0.4))
             }
         }
+        .foregroundStyle(Brand.ground)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .overlay(Rectangle().strokeBorder(Brand.hairlineInk, lineWidth: 1))
-        .onAppear {
-            guard wrapping, !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) { pulse = true }
-        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(Brand.ink)
+    }
+
+    private func pair(_ label: String, _ value: String) -> some View {
+        (Text(label + " ").foregroundColor(Color(white: 0.4)) + Text(value))
+            .font(Brand.sans(12)).monospacedDigit()
     }
 }
 

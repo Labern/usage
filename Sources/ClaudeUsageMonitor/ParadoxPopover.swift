@@ -103,7 +103,6 @@ struct ParadoxPopoverData {
     var connectTitle: String?
     /// Out of usage: what to tell the user.
     var limit: LimitNoticeData? = nil
-    var wrapping = false
     /// Unseen things new in Claude Code.
     var newFeatures = 0
 
@@ -157,13 +156,14 @@ struct ParadoxPopoverContent: View {
 
     @ViewBuilder
     private var notices: some View {
-        if let limit = data.limit {
-            LimitNotice(notice: limit, wrapping: data.wrapping).padding(.top, 20)
-        }
+        // Just above the company branding.
         if data.newFeatures > 0 {
             FeatureBadge(count: data.newFeatures, action: onFeatures)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, data.limit == nil ? 16 : 12)
+                .padding(.top, 20)
+        }
+        if let limit = data.limit {
+            LimitNotice(notice: limit).padding(.top, data.newFeatures > 0 ? 12 : 24)
         }
     }
 
@@ -261,25 +261,23 @@ struct ParadoxPopoverContent: View {
                 }
             }
 
-            notices
-
             HStack(alignment: .center, spacing: 28) {
                 GaugeView(percent: data.percent)
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 0) {
                     if let time = data.newSession {
-                        Text("New session:").font(Brand.sans(13)).foregroundStyle(Brand.muted)
+                        Text("New session").font(Brand.sans(13)).foregroundStyle(Brand.muted)
                         Text(time).font(Brand.sans(22)).monospacedDigit().foregroundStyle(Brand.ink)
                             .padding(.top, 5)
                         if let until = data.sessionIn {
-                            fact("In:", until).padding(.top, 5)
+                            fact("In", until).padding(.top, 5)
                         }
                     }
                     if let weekly = data.weekly {
-                        fact("Weekly:", String(format: "%.0f%%", weekly)).padding(.top, 20)
+                        fact("Weekly", String(format: "%.0f%%", weekly)).padding(.top, 20)
                     }
                     if let top = data.top {
-                        fact("Top Model:", String(format: "%.0f%%", top)).padding(.top, 7)
+                        fact("Top Model", String(format: "%.0f%%", top)).padding(.top, 7)
                     }
                 }
             }
@@ -316,6 +314,7 @@ struct ParadoxPopoverContent: View {
                 .padding(.top, 14)
             }
 
+            notices
             rule.padding(.top, 24)
             if variant == .classicFooter {
                 HStack(alignment: .center) {
@@ -372,7 +371,6 @@ struct ParadoxPopoverContent: View {
 
     private var centred: some View {
         VStack(spacing: 0) {
-            notices
             GaugeView(percent: data.percent).padding(.top, 12)
             if data.newSession != nil { sessionLine.padding(.top, 26) }
             if let weeklyLine { weeklyLine.padding(.top, 7) }
@@ -381,6 +379,7 @@ struct ParadoxPopoverContent: View {
                 rule.padding(.top, 28)
                 turns(quiet: false).padding(.top, 22)
             }
+            notices
             rule.padding(.top, 24)
             Button(action: onMark) {
                 VStack(spacing: 10) {
@@ -479,7 +478,6 @@ struct ParadoxPopover: View {
                 ? (monitor.syncState.lastFetchFailed ? "Reconnect" : nil)
                 : "Connect Claude account",
             limit: monitor.limitNotice,
-            wrapping: monitor.isWrappingUp,
             newFeatures: monitor.unseenFeatures.count
         )
     }
@@ -529,11 +527,8 @@ func renderParadoxMockups(to folder: String) {
     save(SettingsSample(proposal: .remove), as: "settings-remove", in: dir)
     var out = ParadoxPopoverData.sample
     out.percent = 100
-    out.limit = LimitNoticeData(title: "Out of session usage until 23:30",
-                                lines: ["Claude is wrapping up what it was doing.",
-                                        "Weekly: 79% left · resets Mon 09:00", "Opus 5.5: 79% left"])
-    out.wrapping = true
-    out.newFeatures = 2
+    out.limit = LimitNoticeData(newSession: "23:30", refillIn: "48 min", wrapping: true)
+    out.newFeatures = 0
     save(ParadoxPopoverContent(data: out, variant: .classicRight), as: "limit-notice", in: dir)
     for (name, variant, face) in shots {
         Brand.titleFace = face
