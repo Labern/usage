@@ -101,6 +101,11 @@ struct ParadoxPopoverData {
     var turns: [Turn]
     /// Set only when it's needed: not connected yet, or the last sync failed.
     var connectTitle: String?
+    /// Out of usage: what to tell the user.
+    var limit: LimitNoticeData? = nil
+    var wrapping = false
+    /// Unseen things new in Claude Code.
+    var newFeatures = 0
 
     static let sample = ParadoxPopoverData(
         percent: 91,
@@ -148,6 +153,19 @@ struct ParadoxPopoverContent: View {
     var onQuit: () -> Void = {}
     var onConnect: () -> Void = {}
     var onMark: () -> Void = {}
+    var onFeatures: () -> Void = {}
+
+    @ViewBuilder
+    private var notices: some View {
+        if let limit = data.limit {
+            LimitNotice(notice: limit, wrapping: data.wrapping).padding(.top, 20)
+        }
+        if data.newFeatures > 0 {
+            FeatureBadge(count: data.newFeatures, action: onFeatures)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, data.limit == nil ? 16 : 12)
+        }
+    }
 
     private static let year = Calendar.current.component(.year, from: Date())
 
@@ -242,6 +260,8 @@ struct ParadoxPopoverContent: View {
                     settingsAndQuit
                 }
             }
+
+            notices
 
             HStack(alignment: .center, spacing: 28) {
                 GaugeView(percent: data.percent)
@@ -352,6 +372,7 @@ struct ParadoxPopoverContent: View {
 
     private var centred: some View {
         VStack(spacing: 0) {
+            notices
             GaugeView(percent: data.percent).padding(.top, 12)
             if data.newSession != nil { sessionLine.padding(.top, 26) }
             if let weeklyLine { weeklyLine.padding(.top, 7) }
@@ -456,7 +477,10 @@ struct ParadoxPopover: View {
             },
             connectTitle: monitor.isConnected
                 ? (monitor.syncState.lastFetchFailed ? "Reconnect" : nil)
-                : "Connect Claude account"
+                : "Connect Claude account",
+            limit: monitor.limitNotice,
+            wrapping: monitor.isWrappingUp,
+            newFeatures: monitor.unseenFeatures.count
         )
     }
 
@@ -467,7 +491,8 @@ struct ParadoxPopover: View {
             onSettings: { monitor.openSettings() },
             onQuit: { NSApplication.shared.terminate(nil) },
             onConnect: { monitor.openConnectWindow() },
-            onMark: { NSWorkspace.shared.open(URL(string: "https://paradoxica.co.uk")!) }
+            onMark: { NSWorkspace.shared.open(URL(string: "https://paradoxica.co.uk")!) },
+            onFeatures: { monitor.openFeatureReport() }
         )
     }
 }
@@ -500,6 +525,16 @@ func renderParadoxMockups(to folder: String) {
     }
     Brand.controlsStyle = .original
     save(SettingsSample(), as: "settings-redesign", in: dir)
+    save(SettingsSample(proposal: .add), as: "settings-add", in: dir)
+    save(SettingsSample(proposal: .remove), as: "settings-remove", in: dir)
+    var out = ParadoxPopoverData.sample
+    out.percent = 100
+    out.limit = LimitNoticeData(title: "Out of session usage until 23:30",
+                                lines: ["Claude is wrapping up what it was doing.",
+                                        "Weekly: 79% left · resets Mon 09:00", "Opus 5.5: 79% left"])
+    out.wrapping = true
+    out.newFeatures = 2
+    save(ParadoxPopoverContent(data: out, variant: .classicRight), as: "limit-notice", in: dir)
     for (name, variant, face) in shots {
         Brand.titleFace = face
         let view = ParadoxPopoverContent(data: .sample, variant: variant)
@@ -521,7 +556,7 @@ func renderParadoxMockups(to folder: String) {
 
 @MainActor
 private func save<V: View>(_ view: V, as name: String, in dir: URL) {
-    let renderer = ImageRenderer(content: view.environment(\.colorScheme, .dark))
+    let renderer = ImageRenderer(content: view.background(Brand.ground).environment(\.colorScheme, .dark))
     renderer.scale = 2
     guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
           let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {

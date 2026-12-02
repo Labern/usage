@@ -419,3 +419,48 @@ final class TargetWindowXTests: XCTestCase {
         XCTAssertEqual(x, 0, accuracy: 0.5)
     }
 }
+
+// Lines as Claude Code 2.1.334 wrote them when the 5-hour limit was hit (2026-12-02).
+final class LimitEventTests: XCTestCase {
+    let wrapUp = #"{"type":"user","isMeta":true,"usageLimitNote":"wrap_up","timestamp":"2026-12-02T23:00:39.060Z","message":{"role":"user","content":"[Usage limit reached; …]"}}"#
+    let reached = #"{"type":"assistant","timestamp":"2026-12-02T23:03:15.583Z","apiError":"usage_limit_reached","error":"rate_limit","isApiErrorMessage":true,"quotaLimits":{"status":"rejected","resetsAt":1796254200,"rateLimitType":"five_hour","overageStatus":"rejected","upgradePaths":["upgrade_plan","overage"]},"message":{"model":"<synthetic>","role":"assistant"}}"#
+
+    func testWrapUp() {
+        let e = parseLimitEvent(fromLine: wrapUp)
+        XCTAssertEqual(e?.kind, .wrapUp)
+        XCTAssertEqual(e?.timestamp, parseUsageDate("2026-12-02T23:00:39.060Z"))
+    }
+
+    func testReached() {
+        let e = parseLimitEvent(fromLine: reached)
+        XCTAssertEqual(e?.kind, .reached)
+        XCTAssertEqual(e?.resetsAt, Date(timeIntervalSince1970: 1796254200))
+        XCTAssertEqual(e?.limitType, "five_hour")
+        XCTAssertEqual(limitTypeName(e?.limitType), "session")
+    }
+
+    func testRelease() {
+        let e = parseLimitEvent(fromLine: #"{"type":"user","isMeta":true,"usageLimitNote":"release","timestamp":"2026-12-02T23:03:15.211Z"}"#)
+        XCTAssertEqual(e?.kind, .release)
+    }
+
+    func testOrdinaryLineIsNotALimit() {
+        XCTAssertNil(parseLimitEvent(fromLine: #"{"type":"user","message":{"content":"the usage limit page"}}"#))
+    }
+
+    func testSignatures() {
+        let sigs = Set(featureSignatures(fromLine: reached))
+        XCTAssertTrue(sigs.contains("type:assistant"))
+        XCTAssertTrue(sigs.contains("key:assistant.quotaLimits"))
+        XCTAssertTrue(sigs.contains("apiError:usage_limit_reached"))
+        XCTAssertTrue(sigs.contains("rateLimitType:five_hour"))
+        XCTAssertTrue(sigs.contains("upgradePath:overage"))
+        XCTAssertTrue(Set(featureSignatures(fromLine: wrapUp)).contains("usageLimitNote:wrap_up"))
+        XCTAssertEqual(describeSignature("usageLimitNote:wrap_up"), "New usage-limit note: wrap_up")
+    }
+
+    func testHugeLineGivesOnlyItsType() {
+        let big = #"{"type":"api-request-blob","message":""# + String(repeating: "x", count: 30_000) + #""}"#
+        XCTAssertEqual(featureSignatures(fromLine: big), ["type:api-request-blob"])
+    }
+}

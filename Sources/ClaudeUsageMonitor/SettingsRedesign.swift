@@ -77,8 +77,12 @@ struct BrandSwitch: View {
     }
 }
 
+/// Mock-up mark-up: rows a proposal would add, or take away and why.
+enum SettingsProposal { case none, add, remove }
+
 struct ParadoxSettingsView: View {
     @Binding var settings: AppSettings
+    var proposal: SettingsProposal = .none
     /// What the menu bar shows with these settings.
     let menuBarText: String
     let percent: Double
@@ -102,12 +106,15 @@ struct ParadoxSettingsView: View {
             Text("Settings").font(Brand.title(26)).foregroundStyle(Brand.ink)
 
             section("Appearance") {
-                row("Theme") {
+                row("Theme", cut: "The ★★★★★ layouts are always black. Only Full and Minimal use it.") {
                     BrandSegment(options: AppTheme.allCases, label: { $0.label }, selection: bind(\.theme))
                 }
                 row("Layout") {
                     BrandSegment(options: AppLayout.allCases, label: { $0 == .minimalist ? "Minimal" : $0.label },
                                  selection: bind(\.layout))
+                }
+                if proposal == .remove {
+                    note("Full and Minimal could go too: the old designs, kept only for the old look.")
                 }
             }
 
@@ -128,19 +135,40 @@ struct ParadoxSettingsView: View {
                 .padding(.bottom, 6)
 
                 row("Percentage") { BrandSwitch(isOn: bind(\.showPercent), label: "Percentage") }
-                row("Last turn", detail: "+0.41%") { BrandSwitch(isOn: bind(\.showLastTurn), label: "Last turn") }
+                row("Last turn", detail: "+0.41%", cut: "Too small to read in the menu bar; the popover lists every turn.") { BrandSwitch(isOn: bind(\.showLastTurn), label: "Last turn") }
                 row("Next session", detail: "New session at 23:29") {
                     BrandSwitch(isOn: bind(\.showNextSession), label: "Next session")
                 }
                 row("Pie icon") { BrandSwitch(isOn: bind(\.showPieIcon), label: "Pie icon") }
-                row("Separator") {
+                row("Separator", cut: "Four near-identical marks for a gap most people never notice. Keep ›.") {
                     BrandSegment(options: SeparatorStyle.allCases, label: { $0.glyph }, selection: bind(\.separatorStyle), size: 16)
                 }
             }
 
+            if proposal == .add {
+                section("Alerts", isNew: true) {
+                    row("Warn me at", detail: "A notification before the session runs out") {
+                        BrandSegment(options: [70, 80, 90], label: { "\($0)%" }, selection: .constant(80))
+                    }
+                    row("When I run out", detail: "Tell me Claude is wrapping up, and when it resets") {
+                        BrandSwitch(isOn: .constant(true), label: "When I run out")
+                    }
+                    row("New in Claude Code", detail: "Report new features found in Claude Code") {
+                        BrandSwitch(isOn: .constant(true), label: "New in Claude Code")
+                    }
+                }
+            }
+
             section("Claude") {
-                row("⇧⌘N opens a new window", detail: "While Claude is in front") {
+                row("⇧⌘N opens a new window", detail: "Inside Claude") {
                     BrandSwitch(isOn: bind(\.newClaudeWindowShortcut, then: onShortcutChange), label: "New Claude window shortcut")
+                }
+                if proposal == .add {
+                    row("⌘E opens Usage", detail: "Choose the key that opens this popover", isNew: true) {
+                        Text("⌘E").font(Brand.sans(12)).foregroundStyle(Brand.ink)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .overlay(Rectangle().strokeBorder(Brand.hairlineInk, lineWidth: 1))
+                    }
                 }
             }
 
@@ -157,9 +185,22 @@ struct ParadoxSettingsView: View {
         .background(Brand.ground)
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func newTag() -> some View {
+        Text("NEW").font(Brand.sans(8.5)).tracking(1.2).foregroundStyle(Brand.ground)
+            .padding(.horizontal, 5).padding(.vertical, 2).background(Brand.ink)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(Brand.sans(11)).foregroundStyle(Brand.muted).italic()
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func section<Content: View>(_ title: String, isNew: Bool = false, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title.uppercased()).font(Brand.sans(9.5)).tracking(1.4).foregroundStyle(Brand.muted)
+            HStack(spacing: 8) {
+                Text(title.uppercased()).font(Brand.sans(9.5)).tracking(1.4).foregroundStyle(Brand.muted)
+                if isNew { newTag() }
+            }
             content()
         }
         .padding(.top, 22)
@@ -167,16 +208,26 @@ struct ParadoxSettingsView: View {
         .padding(.top, 24)
     }
 
-    private func row<Control: View>(_ label: String, detail: String? = nil, @ViewBuilder control: () -> Control) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(label).font(Brand.sans(13)).foregroundStyle(Brand.ink)
-                if let detail {
-                    Text(detail).font(Brand.sans(11)).foregroundStyle(Brand.muted)
+    @ViewBuilder
+    private func row<Control: View>(_ label: String, detail: String? = nil, cut: String? = nil, isNew: Bool = false,
+                                    @ViewBuilder control: () -> Control) -> some View {
+        let cutting = proposal == .remove && cut != nil
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text(label).font(Brand.sans(13)).foregroundStyle(Brand.ink).strikethrough(cutting)
+                        if isNew { newTag() }
+                    }
+                    if let detail {
+                        Text(detail).font(Brand.sans(11)).foregroundStyle(Brand.muted)
+                    }
                 }
+                Spacer(minLength: 12)
+                control()
             }
-            Spacer(minLength: 12)
-            control()
+            .opacity(cutting ? 0.3 : 1)
+            if cutting, let cut { note("Remove: " + cut) }
         }
         .frame(minHeight: 22)
     }
@@ -184,6 +235,7 @@ struct ParadoxSettingsView: View {
 
 /// The redesign with sample settings, for the mock-ups.
 struct SettingsSample: View {
+    var proposal: SettingsProposal = .none
     @State private var settings: AppSettings = {
         var s = AppSettings()
         s.theme = .paradox
@@ -199,6 +251,6 @@ struct SettingsSample: View {
     }()
 
     var body: some View {
-        ParadoxSettingsView(settings: $settings, menuBarText: "91%  ›  New session at 23:29", percent: 91)
+        ParadoxSettingsView(settings: $settings, proposal: proposal, menuBarText: "91%  ›  New session at 23:29", percent: 91)
     }
 }

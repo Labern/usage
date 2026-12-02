@@ -142,6 +142,20 @@ final class UsageMonitor: ObservableObject {
     var anchorFrameProvider: (() -> NSRect?)?
     /// Set by AppDelegate: re-evaluates the ⇧⌘N hotkey after the checkbox changes.
     var onNewClaudeWindowShortcutChanged: (() -> Void)?
+    /// The newest usage-limit line Claude Code wrote (see UsageCore/LimitEvents).
+    @Published var limitEvent: LimitEvent?
+    /// Things new in Claude Code, found in the transcripts.
+    @Published var claudeFeatures: [FeatureFinding] = []
+    /// Scan queue only.
+    private let featureWatcher = FeatureWatcher()
+
+    func markFeaturesSeen() {
+        scanQueue.async {
+            self.featureWatcher.markAllSeen()
+            let all = self.featureWatcher.findings
+            DispatchQueue.main.async { self.claudeFeatures = all }
+        }
+    }
 
     /// fileOffsets and seenMessageIDs are touched only on scanQueue — all
     /// transcript reading (including the full-history launch scan, which can
@@ -189,7 +203,11 @@ final class UsageMonitor: ObservableObject {
         if settings.showLastTurn, let impact = lastTurnPercentImpact {
             segments.append(String(format: "+%.2f%% last turn", impact))
         }
-        if settings.showNextSession, let resets = syncState.sessionResetsAt {
+        if let limit = activeLimit {
+            // Out of usage: say so, in place of the next-session time.
+            let resets = limit.resetsAt ?? syncState.sessionResetsAt
+            segments.append(resets.map { "Out until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Out of usage")
+        } else if settings.showNextSession, let resets = syncState.sessionResetsAt {
             segments.append("New session at \(resets.formatted(date: .omitted, time: .shortened))")
         }
         if segments.isEmpty && !settings.showPieIcon {
@@ -410,6 +428,9 @@ final class UsageMonitor: ObservableObject {
 
     private func scanAndPoll() {
         for url in allTranscriptFiles() { tail(url) }
+        featureWatcher.scanFinished()
+        let findings = featureWatcher.findings
+        DispatchQueue.main.async { if self.claudeFeatures != findings { self.claudeFeatures = findings } }
     }
 
     private func tail(_ url: URL) {
@@ -433,6 +454,12 @@ final class UsageMonitor: ObservableObject {
     }
 
     private func processLine(_ line: String, sessionPath: String) {
+        featureWatcher.observe(line)
+        if let event = parseLimitEvent(fromLine: line, sessionPath: sessionPath) {
+            DispatchQueue.main.async {
+                if self.limitEvent == nil || event.timestamp >= self.limitEvent!.timestamp { self.limitEvent = event }
+            }
+        }
         guard let turn = parseTurnUsage(fromLine: line, sessionPath: sessionPath) else { return }
 
         guard !seenMessageIDs.contains(turn.id) else { return }
