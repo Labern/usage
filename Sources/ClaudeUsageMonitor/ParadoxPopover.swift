@@ -21,7 +21,14 @@ enum Brand {
         return .system(size: size, weight: medium ? .medium : .regular)
     }
 
-    /// Canela: the title, and the logo's TM.
+    /// The face for the title. Canela Regular; the mock-ups try the others.
+    nonisolated(unsafe) static var titleFace = "Canela-Regular"
+    static func title(_ size: CGFloat) -> Font {
+        if NSFont(name: titleFace, size: size) != nil { return .custom(titleFace, fixedSize: size) }
+        return serif(size)
+    }
+
+    /// Canela: the logo's TM.
     static func serif(_ size: CGFloat) -> Font {
         if NSFont(name: "Canela-Regular", size: size) != nil { return .custom("Canela-Regular", fixedSize: size) }
         return .system(size: size, design: .serif)
@@ -122,9 +129,12 @@ enum ParadoxVariant: String, CaseIterable {
     case classicFooter
     /// Classic with the cog and Quit just after the title.
     case classicTitle
+    /// Classic with the Minimalist layout's footer: the bracketed lockup and
+    /// the long legal line.
+    case classicBracket
     case centred, split, bare
 
-    var isClassic: Bool { [.classic, .classicRight, .classicFooter, .classicTitle].contains(self) }
+    var isClassic: Bool { [.classic, .classicRight, .classicFooter, .classicTitle, .classicBracket].contains(self) }
 }
 
 // MARK: - The layout
@@ -149,7 +159,7 @@ struct ParadoxPopoverContent: View {
                 controls
             }
             switch variant {
-            case .classic, .classicRight, .classicFooter, .classicTitle: EmptyView()
+            case .classic, .classicRight, .classicFooter, .classicTitle, .classicBracket: EmptyView()
             case .centred: centred
             case .split: split
             case .bare: bare
@@ -231,12 +241,12 @@ struct ParadoxPopoverContent: View {
     private var classic: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 14) {
-                Text("Usage").font(Brand.serif(26)).foregroundStyle(Brand.ink)
+                Text("Usage").font(Brand.title(26)).foregroundStyle(Brand.ink)
                 if variant == .classicTitle {
                     settingsAndQuit.padding(.leading, 4)
                 }
                 Spacer()
-                if variant == .classic || variant == .classicRight {
+                if [.classic, .classicRight, .classicBracket].contains(variant) {
                     settingsAndQuit
                 }
             }
@@ -309,6 +319,22 @@ struct ParadoxPopoverContent: View {
                     Spacer()
                     settingsAndQuit
                 }
+                .padding(.top, 16)
+            } else if variant == .classicBracket {
+                Button(action: onMark) {
+                    HStack(alignment: .center, spacing: 8) {
+                        if let lockup = Brand.image("paradox-lockup") {
+                            Image(nsImage: lockup).resizable().aspectRatio(contentMode: .fit)
+                                .frame(height: 26).foregroundStyle(Brand.ink)
+                        }
+                        Spacer()
+                        Text("© \(String(Self.year)) PARADOXICA Ltd. · ★★★★★ × PARADOX™")
+                            .font(Brand.sans(10)).foregroundStyle(Brand.muted).lineLimit(1).fixedSize()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("paradoxica.co.uk")
                 .padding(.top, 16)
             } else {
                 Button(action: onMark) {
@@ -464,12 +490,28 @@ struct ParadoxPopover: View {
 
 // MARK: - Mock-ups as images
 
-/// Draws each layout from the real views, at 2×, with sample figures.
+/// Draws each proposal from the real views, at 2×, with sample figures.
+/// File names are stable: a proposal keeps its picture once it's been shown.
 @MainActor
 func renderParadoxMockups(to folder: String) {
     let dir = URL(fileURLWithPath: folder, isDirectory: true)
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    for variant in ParadoxVariant.allCases {
+    let shots: [(String, ParadoxVariant, String)] = [
+        ("controls-top", .classicRight, "Canela-Regular"),
+        ("controls-footer", .classicFooter, "Canela-Regular"),
+        ("controls-title", .classicTitle, "Canela-Regular"),
+        ("title-canela", .classicRight, "Canela-Regular"),
+        ("title-deck", .classicRight, "CanelaDeck-Regular"),
+        ("title-text", .classicRight, "CanelaText-Regular"),
+        ("title-graphik-light", .classicRight, "Graphik-Light"),
+        ("title-graphik", .classicRight, "Graphik-Regular"),
+        ("title-graphik-medium", .classicRight, "Graphik-Medium"),
+        ("title-graphik-semibold", .classicRight, "Graphik-Semibold"),
+        ("centred", .centred, "Canela-Regular"),
+        ("footer-bracket", .classicBracket, "Canela-Regular"),
+    ]
+    for (name, variant, face) in shots {
+        Brand.titleFace = face
         let view = ParadoxPopoverContent(data: .sample, variant: variant)
             .environment(\.colorScheme, .dark)
         let renderer = ImageRenderer(content: view)
@@ -477,11 +519,12 @@ func renderParadoxMockups(to folder: String) {
         guard let image = renderer.nsImage,
               let tiff = image.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
-            print("could not render \(variant.rawValue)")
+            print("could not render \(name)")
             continue
         }
-        let url = dir.appendingPathComponent("usage-paradox-\(variant.rawValue).png")
+        let url = dir.appendingPathComponent("usage-\(name).png")
         try? png.write(to: url)
         print(url.path)
     }
+    Brand.titleFace = "Canela-Regular"
 }

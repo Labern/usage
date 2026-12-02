@@ -54,14 +54,17 @@ enum AppLayout: String, Codable, CaseIterable {
     case full
     /// Only the gauge, the recent turns and the footer.
     case minimalist
-    /// ★★★★★ × PARADOX: black and white, the five stars as the meter.
+    /// ★★★★★ × PARADOX: the wheel left, facts right, turns beneath.
     case paradox
+    /// ★★★★★ × PARADOX with the wheel centred and the mark at the foot.
+    case paradoxCentred
 
     var label: String {
         switch self {
         case .full: return "Full"
         case .minimalist: return "Minimalist"
         case .paradox: return "★★★★★"
+        case .paradoxCentred: return "Centred"
         }
     }
 }

@@ -50,6 +50,9 @@ PLIST
 # Auto-detected, never hardcoded. Order: Developer ID, then an Apple
 # Development certificate (the company's first), then ad-hoc.
 BUNDLE_ID="com.local.claudeusagemonitor"
+# codesign refuses a bundle whose files carry extended attributes (Finder
+# info, provenance) — "resource fork … detritus not allowed". Strip them.
+xattr -cr "$APP"
 IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null)"
 DEV_ID="$(echo "$IDENTITIES" | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)"
 APPLE_DEV="$(echo "$IDENTITIES" | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | grep -i paradoxica | head -1)"
