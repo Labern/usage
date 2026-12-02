@@ -14,7 +14,7 @@ if [ -f "icon/AppIcon.icns" ]; then
   cp "icon/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 fi
 
-cp Resources/paradox-lockup.svg "$APP/Contents/Resources/paradox-lockup.svg"
+cp Resources/paradox-lockup.svg Resources/paradox-horizontal.svg "$APP/Contents/Resources/"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

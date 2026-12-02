@@ -621,6 +621,21 @@ struct PhoneDashboardPanel: View {
 
 // MARK: - Inline turn row (used in main popover)
 
+/// What a turn cost, as a share of the plan. The newest turn uses the live
+/// figure when there is one: it may be the real API delta, not an estimate.
+func turnImpactText(_ turn: TurnUsage, calibrationFactor: Double?, isLatest: Bool, latestImpact: Double?) -> String? {
+    let value: Double?
+    if isLatest, let live = latestImpact {
+        value = live
+    } else if let factor = calibrationFactor, factor > 0, turn.weightedCost > 0 {
+        value = turn.weightedCost * factor
+    } else {
+        value = nil
+    }
+    guard let v = value else { return nil }
+    return v < 0.005 ? "<0.01%" : String(format: "+%.2f%%", v)
+}
+
 private struct RecentTurnRow: View {
     let turn: TurnUsage
     let calibrationFactor: Double?
@@ -629,18 +644,7 @@ private struct RecentTurnRow: View {
     let now: Date
 
     private var impactText: String? {
-        // Use the live lastTurnPercentImpact for the newest entry — it may
-        // reflect the real API delta rather than a calibrated estimate.
-        let value: Double?
-        if isLatest, let live = latestImpact {
-            value = live
-        } else if let factor = calibrationFactor, factor > 0, turn.weightedCost > 0 {
-            value = turn.weightedCost * factor
-        } else {
-            value = nil
-        }
-        guard let v = value else { return nil }
-        return v < 0.005 ? "<0.01%" : String(format: "+%.2f%%", v)
+        turnImpactText(turn, calibrationFactor: calibrationFactor, isLatest: isLatest, latestImpact: latestImpact)
     }
 
     var body: some View {
@@ -709,7 +713,16 @@ struct MenuContentView: View {
     @ObservedObject var monitor: UsageMonitor
     @State private var pulse = false
 
+    @ViewBuilder
     var body: some View {
+        if monitor.settings.layout == .paradox {
+            ParadoxPopover(monitor: monitor)
+        } else {
+            standardBody
+        }
+    }
+
+    private var standardBody: some View {
         ZStack {
             AppBackground()
 
@@ -1108,8 +1121,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum UsageMain {
     private static let delegate = AppDelegate()
 
+    @MainActor
     static func main() {
         let app = NSApplication.shared
+        // `Usage --render <folder>` writes the ★★★★★ × PARADOX layouts as PNGs
+        // from the real views, with sample figures, and exits.
+        if let i = CommandLine.arguments.firstIndex(of: "--render"), CommandLine.arguments.count > i + 1 {
+            renderParadoxMockups(to: CommandLine.arguments[i + 1])
+            return
+        }
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
         app.run()

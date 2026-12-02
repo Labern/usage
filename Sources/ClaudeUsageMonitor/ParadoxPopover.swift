@@ -1,0 +1,487 @@
+import SwiftUI
+import AppKit
+import UsageCore
+
+// MARK: - ★★★★★ × PARADOX tokens
+//
+// The brand's own values, resolved in one place: pure black ground, white ink,
+// one grey, one hairline; Graphik for everything that isn't the gauge. No
+// accent colour anywhere outside the ring.
+
+enum Brand {
+    static let ground = Color.black
+    static let ink = Color.white
+    static let muted = Color(white: 0.65)       // #a6a6a6
+    static let hairline = Color(white: 0.165)   // #2a2a2a
+
+    /// Graphik when the Mac has it, the system face when it doesn't.
+    static func sans(_ size: CGFloat, medium: Bool = false) -> Font {
+        let name = medium ? "Graphik-Medium" : "Graphik-Regular"
+        if NSFont(name: name, size: size) != nil { return .custom(name, fixedSize: size) }
+        return .system(size: size, weight: medium ? .medium : .regular)
+    }
+
+    /// Canela: the title, and the logo's TM.
+    static func serif(_ size: CGFloat) -> Font {
+        if NSFont(name: "Canela-Regular", size: size) != nil { return .custom("Canela-Regular", fixedSize: size) }
+        return .system(size: size, design: .serif)
+    }
+
+    /// A vector from the bundle's Resources (or ./Resources for a raw
+    /// `swift run`), as a template so one colour tints it.
+    static func image(_ name: String) -> NSImage? {
+        let url = Bundle.main.url(forResource: name, withExtension: "svg")
+            ?? URL(fileURLWithPath: "Resources/\(name).svg")
+        guard let image = NSImage(contentsOf: url) else { return nil }
+        image.isTemplate = true
+        return image
+    }
+}
+
+/// The one-line mark, the version for white on black, from the brand kit's
+/// own outlines. The TM is the letters "TM" in Canela at one fifth of the
+/// PARADOX size, cap top on PARADOX's cap line, as in the original artwork.
+struct ParadoxMark: View {
+    var width: CGFloat = 150
+    private static let image = Brand.image("paradox-horizontal")
+
+    var body: some View {
+        // The artwork's tight box is 1056 × 93.333 units; PARADOX is set at 100.
+        let k = width / 1056
+        if let image = Self.image {
+            Image(nsImage: image)
+                .resizable()
+                .frame(width: width, height: 93.333 * k)
+                .foregroundStyle(Brand.ink)
+                .overlay(alignment: .topLeading) {
+                    Text("TM")
+                        .font(Brand.serif(20 * k))
+                        .foregroundStyle(Brand.ink)
+                        .fixedSize()
+                        .offset(x: width + 5 * k, y: 8.4 * k)
+                }
+                .accessibilityLabel(Text("★★★★★ × PARADOX™"))
+        } else {
+            Text("★★★★★ × PARADOX™").font(Brand.sans(12)).foregroundStyle(Brand.ink)
+        }
+    }
+}
+
+/// "claude-fable-5-2" → "Fable 5.2". Date stamps on the end are dropped.
+func prettyModelName(_ raw: String) -> String {
+    var parts = raw.replacingOccurrences(of: "claude-", with: "").split(separator: "-").map(String.init)
+    parts.removeAll { $0.count >= 8 && Int($0) != nil }
+    let words = parts.filter { Int($0) == nil }.map { $0.prefix(1).uppercased() + $0.dropFirst() }
+    let numbers = parts.filter { Int($0) != nil }
+    return (words + (numbers.isEmpty ? [] : [numbers.joined(separator: ".")])).joined(separator: " ")
+}
+
+// MARK: - What the popover shows
+
+struct ParadoxPopoverData {
+    struct Turn: Identifiable {
+        let id: String
+        let model: String
+        let ago: String
+        let impact: String?
+    }
+    var percent: Double
+    var newSession: String?
+    /// How long until the new session, e.g. "48 min".
+    var sessionIn: String?
+    var weekly: Double?
+    var top: Double?
+    var turns: [Turn]
+    /// Set only when it's needed: not connected yet, or the last sync failed.
+    var connectTitle: String?
+
+    static let sample = ParadoxPopoverData(
+        percent: 91,
+        newSession: "23:29",
+        sessionIn: "48 min",
+        weekly: 20,
+        top: 20,
+        turns: [
+            .init(id: "1", model: "Fable 5.2", ago: "12s ago", impact: "+0.41%"),
+            .init(id: "2", model: "Fable 5.2", ago: "3 min ago", impact: "+1.12%"),
+            .init(id: "3", model: "Sonnet 5.5", ago: "9 min ago", impact: "+0.08%"),
+            .init(id: "4", model: "Fable 5.2", ago: "14 min ago", impact: "+0.67%"),
+            .init(id: "5", model: "Haiku 5.5", ago: "21 min ago", impact: "<0.01%"),
+        ],
+        connectTitle: nil
+    )
+}
+
+enum ParadoxVariant: String, CaseIterable {
+    /// The original arrangement, set in the brand's type: gauge left, facts
+    /// right, "Usage per turn" beneath, times in their own column.
+    case classic
+    /// The same, with each time sitting beside its figure instead.
+    case classicRight
+    /// Classic with the cog and Quit in the footer, opposite the mark.
+    case classicFooter
+    /// Classic with the cog and Quit just after the title.
+    case classicTitle
+    case centred, split, bare
+
+    var isClassic: Bool { [.classic, .classicRight, .classicFooter, .classicTitle].contains(self) }
+}
+
+// MARK: - The layout
+
+/// Everything around the gauge. The ring and its number are `GaugeView`,
+/// untouched.
+struct ParadoxPopoverContent: View {
+    let data: ParadoxPopoverData
+    var variant: ParadoxVariant = .centred
+    var onSettings: () -> Void = {}
+    var onQuit: () -> Void = {}
+    var onConnect: () -> Void = {}
+    var onMark: () -> Void = {}
+
+    private static let year = Calendar.current.component(.year, from: Date())
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if variant.isClassic {
+                classic
+            } else {
+                controls
+            }
+            switch variant {
+            case .classic, .classicRight, .classicFooter, .classicTitle: EmptyView()
+            case .centred: centred
+            case .split: split
+            case .bare: bare
+            }
+        }
+        .padding(.horizontal, variant.isClassic ? 24 : 28)
+        .padding(.top, variant.isClassic ? 22 : 16)
+        .padding(.bottom, 24)
+        .frame(width: variant.isClassic ? 400 : 360)
+        .background(Brand.ground)
+    }
+
+    // MARK: pieces
+
+    private var controls: some View {
+        HStack(spacing: 14) {
+            Spacer()
+            Button(action: onSettings) {
+                Image(systemName: "gearshape").font(.system(size: 12, weight: .light))
+            }
+            .buttonStyle(.plain)
+            .help("Settings")
+            Button("Quit", action: onQuit)
+                .font(Brand.sans(12))
+                .buttonStyle(.plain)
+        }
+        .foregroundStyle(Brand.muted)
+    }
+
+    private var rule: some View {
+        Rectangle().fill(Brand.hairline).frame(height: 1)
+    }
+
+    private var sessionLine: Text {
+        Text("New session at \(data.newSession ?? "")").font(Brand.sans(13)).foregroundColor(Brand.ink)
+    }
+
+    private var weeklyLine: Text? {
+        data.weekly.map { Text(String(format: "Week %.0f%%", $0)).font(Brand.sans(12)).foregroundColor(Brand.muted) }
+    }
+
+    @ViewBuilder
+    private var connect: some View {
+        if let title = data.connectTitle {
+            Button(title, action: onConnect)
+                .font(Brand.sans(13, medium: true))
+                .buttonStyle(.plain)
+                .foregroundStyle(Brand.ink)
+                .padding(.top, 16)
+        }
+    }
+
+    private func turns(quiet: Bool) -> some View {
+        VStack(spacing: 13) {
+            ForEach(Array(data.turns.enumerated()), id: \.element.id) { index, turn in
+                let ink = (!quiet || index == 0) ? Brand.ink : Brand.muted
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(turn.model).font(Brand.sans(13)).foregroundStyle(ink)
+                    Text(turn.ago).font(Brand.sans(12)).foregroundStyle(Brand.muted)
+                    Spacer()
+                    Text(turn.impact ?? "—").font(Brand.sans(13)).monospacedDigit().foregroundStyle(ink)
+                }
+                .lineLimit(1)
+            }
+        }
+    }
+
+    private var legal: Text {
+        Text("© \(String(Self.year)) PARADOXICA Ltd.").font(Brand.sans(10)).foregroundColor(Brand.muted)
+    }
+
+    // MARK: Classic — the original arrangement in the brand's type
+
+    private func fact(_ label: String, _ value: String) -> Text {
+        Text(label + " ").font(Brand.sans(13)).foregroundColor(Brand.muted)
+            + Text(value).font(Brand.sans(13)).foregroundColor(Brand.ink)
+    }
+
+    private var classic: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                Text("Usage").font(Brand.serif(26)).foregroundStyle(Brand.ink)
+                if variant == .classicTitle {
+                    settingsAndQuit.padding(.leading, 4)
+                }
+                Spacer()
+                if variant == .classic || variant == .classicRight {
+                    settingsAndQuit
+                }
+            }
+
+            HStack(alignment: .center, spacing: 28) {
+                GaugeView(percent: data.percent)
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 0) {
+                    if let time = data.newSession {
+                        Text("New session:").font(Brand.sans(13)).foregroundStyle(Brand.muted)
+                        Text(time).font(Brand.sans(22)).monospacedDigit().foregroundStyle(Brand.ink)
+                            .padding(.top, 5)
+                        if let until = data.sessionIn {
+                            fact("In:", until).padding(.top, 5)
+                        }
+                    }
+                    if let weekly = data.weekly {
+                        fact("Weekly:", String(format: "%.0f%%", weekly)).padding(.top, 20)
+                    }
+                    if let top = data.top {
+                        fact("Top Model:", String(format: "%.0f%%", top)).padding(.top, 7)
+                    }
+                }
+            }
+            .padding(.top, 36)
+
+            if let title = data.connectTitle {
+                Button(title, action: onConnect)
+                    .font(Brand.sans(13, medium: true)).buttonStyle(.plain).foregroundStyle(Brand.ink)
+                    .padding(.top, 18)
+            }
+
+            if !data.turns.isEmpty {
+                rule.padding(.top, 28)
+                Text("Usage per turn").font(Brand.sans(12)).foregroundStyle(Brand.muted).padding(.top, 20)
+                // A grid, so every time starts on the same edge whatever the
+                // model's name is.
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 13) {
+                    ForEach(data.turns) { turn in
+                        GridRow {
+                            Text(turn.model).font(Brand.sans(13)).foregroundStyle(Brand.ink)
+                            if variant == .classic {
+                                Text(turn.ago).font(Brand.sans(12)).monospacedDigit().foregroundStyle(Brand.muted)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                Text(turn.ago).font(Brand.sans(12)).monospacedDigit().foregroundStyle(Brand.muted)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                            }
+                            Text(turn.impact ?? "—").font(Brand.sans(13)).monospacedDigit().foregroundStyle(Brand.ink)
+                                .gridColumnAlignment(.trailing)
+                        }
+                        .lineLimit(1)
+                    }
+                }
+                .padding(.top, 14)
+            }
+
+            rule.padding(.top, 24)
+            if variant == .classicFooter {
+                HStack(alignment: .center) {
+                    Button(action: onMark) {
+                        VStack(alignment: .leading, spacing: 7) {
+                            ParadoxMark(width: 150)
+                            legal
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("paradoxica.co.uk")
+                    Spacer()
+                    settingsAndQuit
+                }
+                .padding(.top, 16)
+            } else {
+                Button(action: onMark) {
+                    HStack(alignment: .center) {
+                        ParadoxMark(width: 150)
+                        Spacer()
+                        legal
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("paradoxica.co.uk")
+                .padding(.top, 16)
+            }
+        }
+    }
+
+    private var settingsAndQuit: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Button(action: onSettings) {
+                Image(systemName: "gearshape").font(.system(size: 13, weight: .light))
+            }
+            .buttonStyle(.plain)
+            .help("Settings")
+            Button("Quit", action: onQuit).font(Brand.sans(13)).buttonStyle(.plain)
+        }
+        .foregroundStyle(Brand.muted)
+    }
+
+    // MARK: A — centred, ruled
+
+    private var centred: some View {
+        VStack(spacing: 0) {
+            GaugeView(percent: data.percent).padding(.top, 12)
+            if data.newSession != nil { sessionLine.padding(.top, 26) }
+            if let weeklyLine { weeklyLine.padding(.top, 7) }
+            connect
+            if !data.turns.isEmpty {
+                rule.padding(.top, 28)
+                turns(quiet: false).padding(.top, 22)
+            }
+            rule.padding(.top, 24)
+            Button(action: onMark) {
+                VStack(spacing: 10) {
+                    ParadoxMark(width: 150)
+                    legal
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("paradoxica.co.uk")
+            .padding(.top, 22)
+        }
+    }
+
+    // MARK: B — gauge left, facts right
+
+    private var split: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 28) {
+                GaugeView(percent: data.percent)
+                VStack(alignment: .leading, spacing: 8) {
+                    if let time = data.newSession {
+                        Text("New session").font(Brand.sans(12)).foregroundStyle(Brand.muted)
+                        Text(time).font(Brand.sans(13)).monospacedDigit().foregroundStyle(Brand.ink)
+                            .padding(.bottom, 6)
+                    }
+                    if let weeklyLine { weeklyLine }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 12)
+            connect
+            if !data.turns.isEmpty {
+                rule.padding(.top, 28)
+                turns(quiet: false).padding(.top, 22)
+            }
+            rule.padding(.top, 24)
+            Button(action: onMark) {
+                HStack(alignment: .center) {
+                    ParadoxMark(width: 150)
+                    Spacer()
+                    legal
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("paradoxica.co.uk")
+            .padding(.top, 20)
+        }
+    }
+
+    // MARK: C — no rules, spacing only
+
+    private var bare: some View {
+        VStack(spacing: 0) {
+            GaugeView(percent: data.percent).padding(.top, 12)
+            if data.newSession != nil { sessionLine.padding(.top, 26) }
+            connect
+            if !data.turns.isEmpty {
+                turns(quiet: true).padding(.top, 40)
+            }
+            Button(action: onMark) {
+                ParadoxMark(width: 180).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("paradoxica.co.uk")
+            .padding(.top, 44)
+        }
+    }
+}
+
+// MARK: - Live popover
+
+struct ParadoxPopover: View {
+    @ObservedObject var monitor: UsageMonitor
+    var variant: ParadoxVariant = .classicRight
+
+    private var data: ParadoxPopoverData {
+        let newest = monitor.recentTurns.first?.id
+        return ParadoxPopoverData(
+            percent: monitor.estimatedPercent,
+            newSession: monitor.syncState.sessionResetsAt?.formatted(date: .omitted, time: .shortened),
+            sessionIn: monitor.syncState.sessionResetsAt.map(durationUntil),
+            weekly: monitor.syncState.weeklyPercent,
+            top: monitor.syncState.topModelPercent,
+            turns: monitor.recentTurns.prefix(5).map { turn in
+                .init(
+                    id: turn.id,
+                    model: prettyModelName(turn.model),
+                    ago: relativeTime(turn.timestamp, relativeTo: monitor.now),
+                    impact: turnImpactText(turn, calibrationFactor: monitor.syncState.calibrationFactor,
+                                           isLatest: turn.id == newest, latestImpact: monitor.lastTurnPercentImpact)
+                )
+            },
+            connectTitle: monitor.isConnected
+                ? (monitor.syncState.lastFetchFailed ? "Reconnect" : nil)
+                : "Connect Claude account"
+        )
+    }
+
+    var body: some View {
+        ParadoxPopoverContent(
+            data: data,
+            variant: variant,
+            onSettings: { monitor.openSettings() },
+            onQuit: { NSApplication.shared.terminate(nil) },
+            onConnect: { monitor.openConnectWindow() },
+            onMark: { NSWorkspace.shared.open(URL(string: "https://paradoxica.co.uk")!) }
+        )
+    }
+}
+
+// MARK: - Mock-ups as images
+
+/// Draws each layout from the real views, at 2×, with sample figures.
+@MainActor
+func renderParadoxMockups(to folder: String) {
+    let dir = URL(fileURLWithPath: folder, isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    for variant in ParadoxVariant.allCases {
+        let view = ParadoxPopoverContent(data: .sample, variant: variant)
+            .environment(\.colorScheme, .dark)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        guard let image = renderer.nsImage,
+              let tiff = image.tiffRepresentation,
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
+            print("could not render \(variant.rawValue)")
+            continue
+        }
+        let url = dir.appendingPathComponent("usage-paradox-\(variant.rawValue).png")
+        try? png.write(to: url)
+        print(url.path)
+    }
+}
