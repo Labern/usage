@@ -844,6 +844,7 @@ struct MenuContentView: View {
                 .foregroundStyle(.white.opacity(0.75))
                 .help("Works inside the Claude app. A change applies the next time Claude opens.")
 
+                Divider().background(Color.white.opacity(0.1))
                 Button {
                     NSWorkspace.shared.open(URL(string: "https://paradoxica.co.uk")!)
                 } label: {
