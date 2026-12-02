@@ -43,7 +43,29 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-codesign --force --deep -s - "$APP" 2>/dev/null || true
+# Sign with a real certificate from the keychain when there is one, so the
+# app's identity stays the same from build to build. macOS ties permissions
+# (Accessibility, for the ⇧⌘N hotkey) to that identity: with ad-hoc signing
+# every rebuild is a "new" app and the permission has to be granted again.
+# Auto-detected, never hardcoded. Order: Developer ID, then an Apple
+# Development certificate (the company's first), then ad-hoc.
+BUNDLE_ID="com.local.claudeusagemonitor"
+IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null)"
+DEV_ID="$(echo "$IDENTITIES" | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)"
+APPLE_DEV="$(echo "$IDENTITIES" | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | grep -i paradoxica | head -1)"
+if [ -z "$APPLE_DEV" ]; then
+  APPLE_DEV="$(echo "$IDENTITIES" | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1)"
+fi
+
+if [ -n "$DEV_ID" ]; then
+  codesign --force --options runtime --timestamp --sign "$DEV_ID" --identifier "$BUNDLE_ID" "$APP"
+  echo "› signed with Apple Developer ID — trusted, notarizable"
+elif [ -n "$APPLE_DEV" ] && codesign --force --sign "$APPLE_DEV" --identifier "$BUNDLE_ID" "$APP" 2>/dev/null; then
+  echo "› signed with Apple Development certificate — stable identity"
+else
+  echo "› ad-hoc signing (no certificate found; permissions reset on every build)"
+  codesign --force --sign - "$APP"
+fi
 
 echo "Built $APP"
 
