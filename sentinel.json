@@ -1,0 +1,25 @@
+{
+  "app": "usage",
+  "note": "What Usage depends on that Anthropic can change without notice. Checked twice a day by `sentinel run` on the Mac; the app also reports the same keys itself when it hits them (Sentinel.swift).",
+  "checks": [
+    {"id": "usage-api-shape", "kind": "http", "cookies": "~/Library/Application Support/ClaudeUsageMonitor/cookies.json",
+     "url": "https://claude.ai/api/organizations/{cookie:lastActiveOrg}/usage",
+     "headers": {"Accept": "application/json", "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"},
+     "require": ["five_hour.utilization", "five_hour.resets_at", "seven_day.utilization", "seven_day.resets_at"], "shape": true,
+     "what": "API CHANGE", "action": "REWRITE", "level": "must",
+     "fix": "The usage endpoint changed. Open App.swift (the five_hour and seven_day reads) and UsageAPI.swift, compare with the fields listed above, and map the new ones. Usage's headline number is wrong or blank until this ships. A 401 or 403 means the saved sign-in expired: sign in to Usage again."},
+    {"id": "usage-jsonl-format", "kind": "jsonl", "glob": "~/.claude/projects/*/*.jsonl",
+     "where": {"type": "assistant"},
+     "require": ["message.id", "message.model", "message.usage.input_tokens", "message.usage.output_tokens", "message.usage.cache_read_input_tokens"],
+     "what": "FORMAT CHANGE", "action": "REWRITE", "level": "must",
+     "fix": "Claude Code changed how it writes ~/.claude/projects/*.jsonl. Update parseTurnUsage in Sources/UsageCore/TurnUsage.swift and its tests. Token counts and Insights read zero until then."},
+    {"id": "claude-menu-title", "kind": "cmd",
+     "run": "LC_ALL=C grep -q 'New Session in New Window' /Applications/Claude.app/Contents/Resources/app.asar",
+     "what": "CLAUDE MENU RENAMED", "action": "UPDATE", "level": "should",
+     "fix": "The Claude app no longer has a menu item called \"New Session in New Window\", so Usage's shift-command-N does nothing. Find the new title (Claude, File menu) and update ClaudeNewWindowShortcut in Settings.swift."},
+    {"id": "claude-code-changelog", "kind": "watch", "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+     "grep": "(?i)transcript|jsonl|\\.claude/projects|usage limit|/usage\\b|rate limit|session (file|format)|statusline",
+     "what": "CLAUDE CODE CHANGELOG", "action": "READ", "level": "could",
+     "fix": "Claude Code's changelog mentions something Usage reads (transcripts, usage, limits). Nothing is broken yet; worth a look."}
+  ]
+}
