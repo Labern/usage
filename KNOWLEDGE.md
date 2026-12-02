@@ -27,6 +27,22 @@ Durable, hard-won notes so the work can be picked up cold. Newest section on top
   `open -n -a Claude --args --user-data-dir="<folder>"` (own sign-in per folder, shared
   `~/.claude`). Labern: good to know, not wanted yet.
 
+### Correction, same day — the menu shortcut alone does NOT work
+- Claude's own interface binds **⇧⌘N to "New incognito chat"** (`new_incognito_chat`,
+  `app:"desktop"` in `ion-dist.asar`) and the page gets the key before the menu bar, so
+  the `NSUserKeyEquivalents` binding never fires. (Claude has user-editable shortcuts,
+  `customShortcuts`, but no new-window action among them.)
+- So Usage now **catches ⇧⌘N itself**: a Carbon hotkey (id 2) registered **only while
+  Claude is frontmost** (`syncNewClaudeWindowHotKey`, driven by
+  `NSWorkspace.didActivateApplicationNotification`), which takes the key before Claude
+  sees it, then presses the menu item over the Accessibility API
+  (`ClaudeNewWindowShortcut.pressMenuItem`). Other apps keep their own ⇧⌘N.
+- **Needs Accessibility for Usage** (System Settings → Privacy & Security). The build is
+  ad-hoc signed, so **every rebuild invalidates the grant** until Usage gets a stable
+  signing identity (the `setup-signing.sh` pattern from `~/Blueprints/macos-hotkey-agent`).
+- The one Carbon handler now reads `EventHotKeyID` to tell ⌘E (id 1) from ⇧⌘N (id 2).
+- The menu-shortcut write is kept: it shows ⇧⌘N beside the menu item after a relaunch.
+
 ### `AppSettings` decoding
 - Synthesised `Decodable` **throws on a missing key**, so adding a setting used to reset
   every saved setting to defaults (`loadSettings` falls back on any decode error). There's

@@ -93,6 +93,50 @@ enum ClaudeNewWindowShortcut {
         CFPreferencesSetAppValue(prefsKey, shortcuts.isEmpty ? nil : shortcuts as CFDictionary, claudeBundleID)
         CFPreferencesAppSynchronize(claudeBundleID)
     }
+
+    /// Whether macOS lets Usage press another app's menu items (Accessibility).
+    /// With `prompt`, macOS shows its own dialog pointing at System Settings.
+    @discardableResult
+    static func hasAccessibility(prompt: Bool) -> Bool {
+        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        return AXIsProcessTrustedWithOptions([key: prompt] as CFDictionary)
+    }
+
+    /// Presses Claude's File → "New Session in New Window" directly.
+    ///
+    /// The menu shortcut above is not enough on its own: Claude's own
+    /// interface binds ⇧⌘N to "New incognito chat" and sees the key before
+    /// the menu bar does. So Usage catches ⇧⌘N itself while Claude is
+    /// frontmost (see AppDelegate) and presses the menu item here.
+    /// Returns false if Claude isn't running, the item isn't there (renamed,
+    /// or Claude Code is switched off), or Accessibility hasn't been granted.
+    @discardableResult
+    static func pressMenuItem() -> Bool {
+        guard hasAccessibility(prompt: true),
+              let claude = NSRunningApplication.runningApplications(withBundleIdentifier: claudeBundleID as String).first
+        else { return false }
+        let app = AXUIElementCreateApplication(claude.processIdentifier)
+        guard let menuBar = axValue(app, kAXMenuBarAttribute) else { return false }
+        // Walk every top-level menu rather than assuming "File", so a
+        // localised or reshuffled menu bar still finds the command.
+        for barItem in axChildren(menuBar as! AXUIElement) {
+            for menu in axChildren(barItem) {
+                for item in axChildren(menu) where (axValue(item, kAXTitleAttribute) as? String) == menuTitle {
+                    return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
+                }
+            }
+        }
+        return false
+    }
+
+    private static func axValue(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value : nil
+    }
+
+    private static func axChildren(_ element: AXUIElement) -> [AXUIElement] {
+        (axValue(element, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+    }
 }
 
 let settingsFileURL: URL = {
