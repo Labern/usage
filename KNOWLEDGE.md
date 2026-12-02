@@ -43,6 +43,26 @@ Durable, hard-won notes so the work can be picked up cold. Newest section on top
 - The one Carbon handler now reads `EventHotKeyID` to tell ⌘E (id 1) from ⇧⌘N (id 2).
 - The menu-shortcut write is kept: it shows ⇧⌘N beside the menu item after a relaunch.
 
+### Window placement and titles (same day)
+- After pressing the menu item, Usage finds the new window (AX window list before vs
+  after) and sets its frame: the **last frame the user left a placed window at**
+  (`settings.newClaudeWindowFrame`, AX coordinates: top-left origin, y down), else the
+  right half of the screen. Each extra window takes the first free 30pt step down-right.
+  "User moved it" is detected by comparing each placed window's frame with the frame Usage
+  gave it, on every front-app change and before each new window.
+- **Titles can't be set from outside**: `AXTitle` is not settable on Claude's windows. A
+  window's title is its session's name, so renaming the session is the only way.
+- Signing: `build_app.sh` signs with a keychain certificate (Developer ID → Apple
+  Development → ad-hoc), so the Accessibility grant survives rebuilds. Confirmed: after
+  the switch to the certificate, three rebuilds kept the grant.
+
+### Themes (same day)
+- `AppTheme` (`paradox` = pure black, default; `legacy` = the purple gradient) in
+  `Settings.swift`. Every window's backdrop is `AppBackground()`, which reads
+  `sharedMonitor.settings.theme` — add a theme there, not in each view. Settings →
+  Appearance switches it live. Text and accent colours are the same in both.
+- The phone dashboard (`LocalServer.swift`) has its own HTML colours and is not themed.
+
 ### `AppSettings` decoding
 - Synthesised `Decodable` **throws on a missing key**, so adding a setting used to reset
   every saved setting to defaults (`loadSettings` falls back on any decode error). There's

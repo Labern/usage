@@ -93,7 +93,7 @@ struct TurnHistoryView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [.bgDeep, .bgMid, .bgDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+            AppBackground()
                 .ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 14) {

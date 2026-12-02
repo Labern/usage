@@ -92,7 +92,7 @@ struct InsightsView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [.bgDeep, .bgMid, .bgDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+            AppBackground()
                 .ignoresSafeArea()
 
             ScrollView {

@@ -28,7 +28,41 @@ enum SeparatorStyle: String, Codable, CaseIterable {
     }
 }
 
+// MARK: - Appearance
+
+/// The app's look. Every window draws its backdrop through `AppBackground`,
+/// which resolves the current theme in one place — so a theme is a few lines
+/// here, not an edit to every view.
+enum AppTheme: String, Codable, CaseIterable {
+    /// ★★★★★ × PARADOX: pure black, as on paradoxica.co.uk. The default.
+    case paradox
+    /// The original purple gradient.
+    case legacy
+
+    var label: String {
+        switch self {
+        case .paradox: return "★★★★★ × PARADOX"
+        case .legacy: return "Legacy"
+        }
+    }
+}
+
+/// The backdrop of every Usage window and the popover.
+struct AppBackground: View {
+    @ObservedObject private var monitor = sharedMonitor
+
+    var body: some View {
+        switch monitor.settings.theme {
+        case .paradox:
+            Color.black
+        case .legacy:
+            LinearGradient(colors: [.bgDeep, .bgMid, .bgDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+}
+
 struct AppSettings: Codable {
+    var theme: AppTheme = .paradox
     var showPercent: Bool = true
     var showLastTurn: Bool = false
     var showNextSession: Bool = true
@@ -51,6 +85,8 @@ struct AppSettings: Codable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = AppSettings()
+        // `try?`: an unknown theme name (from a newer build) falls back to the default.
+        theme = (try? c.decodeIfPresent(AppTheme.self, forKey: .theme)) ?? d.theme
         showPercent = try c.decodeIfPresent(Bool.self, forKey: .showPercent) ?? d.showPercent
         showLastTurn = try c.decodeIfPresent(Bool.self, forKey: .showLastTurn) ?? d.showLastTurn
         showNextSession = try c.decodeIfPresent(Bool.self, forKey: .showNextSession) ?? d.showNextSession
@@ -395,11 +431,22 @@ struct SettingsView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [.bgDeep, .bgMid, .bgDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+            AppBackground()
                 .ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 24) {
                 Text("Settings").font(.system(size: 24, weight: .bold)).foregroundStyle(.white)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("APPEARANCE").font(.system(size: 14, weight: .bold)).foregroundStyle(.white.opacity(0.5))
+                    Picker("", selection: binding(\.theme)) {
+                        ForEach(AppTheme.allCases, id: \.self) { theme in
+                            Text(theme.label).tag(theme)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
 
                 VStack(alignment: .leading, spacing: 12) {
                     Text("MENU BAR TEXT — QUICK PRESETS")
