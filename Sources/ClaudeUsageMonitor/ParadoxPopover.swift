@@ -175,18 +175,10 @@ struct ParadoxPopoverContent: View {
     // MARK: pieces
 
     private var controls: some View {
-        HStack(spacing: 14) {
+        HStack {
             Spacer()
-            Button(action: onSettings) {
-                Image(systemName: "gearshape").font(.system(size: 12, weight: .light))
-            }
-            .buttonStyle(.plain)
-            .help("Settings")
-            Button("Quit", action: onQuit)
-                .font(Brand.sans(12))
-                .buttonStyle(.plain)
+            PopoverControls(onSettings: onSettings, onQuit: onQuit)
         }
-        .foregroundStyle(Brand.muted)
     }
 
     private var rule: some View {
@@ -240,7 +232,7 @@ struct ParadoxPopoverContent: View {
 
     private var classic: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
+            HStack(alignment: .center, spacing: 14) {
                 Text("Usage").font(Brand.title(26)).foregroundStyle(Brand.ink)
                 if variant == .classicTitle {
                     settingsAndQuit.padding(.leading, 4)
@@ -353,15 +345,7 @@ struct ParadoxPopoverContent: View {
     }
 
     private var settingsAndQuit: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Button(action: onSettings) {
-                Image(systemName: "gearshape").font(.system(size: 13, weight: .light))
-            }
-            .buttonStyle(.plain)
-            .help("Settings")
-            Button("Quit", action: onQuit).font(Brand.sans(13)).buttonStyle(.plain)
-        }
-        .foregroundStyle(Brand.muted)
+        PopoverControls(onSettings: onSettings, onQuit: onQuit)
     }
 
     // MARK: A — centred, ruled
@@ -510,6 +494,12 @@ func renderParadoxMockups(to folder: String) {
         ("centred", .centred, "Canela-Regular"),
         ("footer-bracket", .classicBracket, "Canela-Regular"),
     ]
+    for style in ControlsStyle.allCases where style != .original {
+        Brand.controlsStyle = style
+        save(ParadoxPopoverContent(data: .sample, variant: .classicRight), as: "controls-\(style.rawValue)", in: dir)
+    }
+    Brand.controlsStyle = .original
+    save(SettingsSample(), as: "settings-redesign", in: dir)
     for (name, variant, face) in shots {
         Brand.titleFace = face
         let view = ParadoxPopoverContent(data: .sample, variant: variant)
@@ -527,4 +517,17 @@ func renderParadoxMockups(to folder: String) {
         print(url.path)
     }
     Brand.titleFace = "Canela-Regular"
+}
+
+@MainActor
+private func save<V: View>(_ view: V, as name: String, in dir: URL) {
+    let renderer = ImageRenderer(content: view.environment(\.colorScheme, .dark))
+    renderer.scale = 2
+    guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+          let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
+        print("could not render \(name)"); return
+    }
+    let url = dir.appendingPathComponent("usage-\(name).png")
+    try? png.write(to: url)
+    print(url.path)
 }
