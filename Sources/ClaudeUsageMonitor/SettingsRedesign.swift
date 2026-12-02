@@ -15,7 +15,7 @@ struct BrandSegment<T: Hashable>: View {
     let options: [T]
     let label: (T) -> String
     @Binding var selection: T
-    var size: CGFloat = 12
+    var size: CGFloat = 14
     @Namespace private var ns
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -129,7 +129,7 @@ struct ParadoxSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Settings").font(Brand.title(26)).foregroundStyle(Brand.ink)
+            Text("Settings").font(Brand.title(30)).foregroundStyle(Brand.ink)
 
             section("Appearance") {
                 row("Style") {
@@ -167,10 +167,26 @@ struct ParadoxSettingsView: View {
                 row("Next session", detail: "New session at 23:29") {
                     BrandSwitch(isOn: bind(\.showNextSession), label: "Next session")
                 }
-                row("Pie icon") { BrandSwitch(isOn: bind(\.showPieIcon), label: "Pie icon") }
-                row("Separator", cut: "Four near-identical marks for a gap most people never notice. Keep ›.") {
-                    BrandSegment(options: SeparatorStyle.allCases, label: { $0.glyph }, selection: bind(\.separatorStyle), size: 16)
+                row("Pie icon", detail: "Fills clockwise as your session is used") {
+                    BrandSwitch(isOn: bind(\.showPieIcon), label: "Pie icon")
                 }
+                // How the pie reads at a glance: four levels, as the menu bar draws them.
+                HStack(spacing: 0) {
+                    ForEach([10.0, 35.0, 64.0, 92.0], id: \.self) { p in
+                        VStack(spacing: 7) {
+                            MenuBarPieIcon(percent: p).frame(width: 22, height: 22)
+                            Text("\(Int(p))%").font(Brand.sans(11)).monospacedDigit().foregroundStyle(Brand.muted)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(.vertical, 6)
+                .opacity(settings.showPieIcon ? 1 : 0.35)
+
+                row("Separator", detail: "Separates info in the menu", cut: "Four near-identical marks for a gap most people never notice. Keep ›.") {
+                    EmptyView()
+                }
+                SeparatorPicker(selection: bind(\.separatorStyle))
             }
 
             if proposal == .add {
@@ -220,14 +236,14 @@ struct ParadoxSettingsView: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(Brand.sans(11)).foregroundStyle(Brand.muted).italic()
+        Text(text).font(Brand.sans(12.5)).foregroundStyle(Brand.muted).italic()
             .fixedSize(horizontal: false, vertical: true)
     }
 
     private func section<Content: View>(_ title: String, isNew: Bool = false, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Text(title.uppercased()).font(Brand.sans(9.5)).tracking(1.4).foregroundStyle(Brand.muted)
+                Text(title.uppercased()).font(Brand.sans(10.5)).tracking(1.4).foregroundStyle(Brand.muted)
                 if isNew { newTag() }
             }
             content()
@@ -245,11 +261,11 @@ struct ParadoxSettingsView: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text(label).font(Brand.sans(13)).foregroundStyle(Brand.ink).strikethrough(cutting)
+                        Text(label).font(Brand.sans(15)).foregroundStyle(Brand.ink).strikethrough(cutting)
                         if isNew { newTag() }
                     }
                     if let detail {
-                        Text(detail).font(Brand.sans(11)).foregroundStyle(Brand.muted)
+                        Text(detail).font(Brand.sans(12.5)).foregroundStyle(Brand.muted)
                     }
                 }
                 Spacer(minLength: 12)
@@ -385,6 +401,37 @@ struct BrandSlider: View {
             case .increment: value = min(value + step, range.upperBound)
             case .decrement: value = max(value - step, range.lowerBound)
             @unknown default: break
+            }
+        }
+    }
+}
+
+/// The separator choices drawn as the menu bar would show them, so it's clear
+/// what the mark does: "91% › 23:29", "91% · 23:29"… The chosen one is white
+/// with a hairline under it; the hairline slides to a new choice.
+struct SeparatorPicker: View {
+    @Binding var selection: SeparatorStyle
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            ForEach(SeparatorStyle.allCases, id: \.self) { style in
+                let chosen = style == selection
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { selection = style }
+                } label: {
+                    Text("91%\(menuBarSeparator(style))23:29")
+                        .font(.system(size: 13))
+                        .foregroundStyle(chosen ? Brand.ink : Brand.muted)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Color(white: 0.09))
+                        .overlay(Rectangle().strokeBorder(chosen ? Brand.ink : Color.clear, lineWidth: 1))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(style.label))
+                .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
     }

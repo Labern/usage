@@ -147,7 +147,12 @@ Settings › Appearance offers only:
 
 Width 420 pt, black ground, padding 28 sides, 26 top, 30 bottom.
 
-- Title "Settings" in Canela 26.
+- Title "Settings" in Canela 30. Rows 15 pt, details 12.5 pt, section labels 10.5 pt, choices 14 pt
+  (bigger than the popover: it is read, not glanced at).
+- Pie icon: a switch, then the pie drawn at 10%, 35%, 64% and 92% so the icon explains itself.
+- Separator: "Separates info in the menu", then the four choices as tiles in a 2 × 2 grid, each drawn as
+  real menu bar text ("91% › 23:29" …) on the menu-bar strip colour; the chosen tile has a white hairline
+  border and white text.
 - Sections, each with a hairline above and an UPPERCASE 9.5 pt tracked label: Appearance, Menu bar, Claude,
   Startup (proposed: Alerts).
 - Every row: label (13, white) and optional detail beneath (11, grey) on the left; its control on the right
