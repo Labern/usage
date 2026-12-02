@@ -689,7 +689,7 @@ struct ParadoxLockup: View {
                     Image(nsImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .frame(height: 15)
+                        .frame(height: 19)
                         .foregroundStyle(.white)
                     Text("app")
                 }
