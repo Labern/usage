@@ -665,6 +665,39 @@ private struct RecentTurnRow: View {
     }
 }
 
+// MARK: - ★★★★★ × PARADOX lockup (footer mark)
+
+/// The real vector lockup, shipped in the bundle's Resources by build_app.sh
+/// and drawn as a template so one colour tints the whole mark. Falls back to
+/// the mark as text if the file is ever missing (e.g. a raw `swift run`).
+struct ParadoxLockup: View {
+    private static let image: NSImage? = {
+        guard let url = Bundle.main.url(forResource: "paradox-lockup", withExtension: "svg"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        image.isTemplate = true
+        return image
+    }()
+
+    private static let year = Calendar.current.component(.year, from: Date())
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if let image = Self.image {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(height: 20)
+                    .foregroundStyle(.white)
+            }
+            Text("© \(String(Self.year)) PARADOXICA Ltd. · ★★★★★ × PARADOX™")
+                .font(.system(size: 10))
+                .foregroundStyle(.white.opacity(0.45))
+        }
+        // The whole mark is the click target, not just its inked pixels.
+        .contentShape(Rectangle())
+    }
+}
+
 // MARK: - Main popover content
 
 struct MenuContentView: View {
@@ -797,16 +830,28 @@ struct MenuContentView: View {
                         .foregroundStyle(.white.opacity(0.5))
                 }
 
+                Toggle("⇧⌘N  →  New Claude window", isOn: Binding(
+                    get: { monitor.settings.newClaudeWindowShortcut },
+                    set: { newValue in
+                        monitor.settings.newClaudeWindowShortcut = newValue
+                        monitor.persistSettings()
+                        ClaudeNewWindowShortcut.apply(enabled: newValue)
+                    }
+                ))
+                .font(.system(size: 13))
+                .toggleStyle(.checkbox)
+                .foregroundStyle(.white.opacity(0.75))
+                .help("Works inside the Claude app. A change applies the next time Claude opens.")
+
                 HStack {
                     Spacer()
                     Button {
-                        NSWorkspace.shared.open(URL(string: "https://www.instagram.com/labern")!)
+                        NSWorkspace.shared.open(URL(string: "https://paradoxica.co.uk")!)
                     } label: {
-                        Text("Made by Labern 🐿️ (and Claude 👀)")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.white.opacity(0.25))
+                        ParadoxLockup()
                     }
                     .buttonStyle(.plain)
+                    .help("paradoxica.co.uk")
                     Spacer()
                 }
             }
@@ -901,6 +946,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.pulseMenuBar() }
 
         registerToggleHotKey()
+
+        // ⇧⌘N for a new Claude window is the default — make sure Claude has
+        // it (or doesn't, if it's been switched off here).
+        ClaudeNewWindowShortcut.apply(enabled: sharedMonitor.settings.newClaudeWindowShortcut)
     }
 
     /// Registers a system-wide ⌘E that toggles the popover, regardless of
@@ -975,13 +1024,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// Plain AppKit entry point. All real UI is driven by AppDelegate's
+/// NSStatusItem/NSPopover, so there is no SwiftUI `App`/`Scene`: the
+/// placeholder `Settings { EmptyView() }` scene one used to need shows up as
+/// an empty 900×450 "Usage Settings" window at every launch on current macOS.
 @main
-struct ClaudeUsageMonitorApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+enum UsageMain {
+    private static let delegate = AppDelegate()
 
-    var body: some Scene {
-        // All real UI is driven by AppDelegate's NSStatusItem/NSPopover —
-        // SwiftUI still requires at least one Scene to exist.
-        Settings { EmptyView() }
+    static func main() {
+        let app = NSApplication.shared
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        app.run()
     }
 }

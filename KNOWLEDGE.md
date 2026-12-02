@@ -4,6 +4,47 @@ Durable, hard-won notes so the work can be picked up cold. Newest section on top
 
 ---
 
+## 2026-12-02 — ⇧⌘N new Claude window, PARADOX footer, AppKit entry point
+
+### ⇧⌘N → new Claude window (`ClaudeNewWindowShortcut` in `Settings.swift`)
+- The Claude desktop app has File → **"New Session in New Window"** with **no shortcut**.
+  Usage gives it ⇧⌘N by writing a macOS per-app menu shortcut into *Claude's* defaults:
+  `NSUserKeyEquivalents = { "New Session in New Window" = "@$n" }` in
+  `com.anthropic.claudefordesktop` (via `CFPreferencesSetAppValue`; Usage isn't sandboxed).
+- **Why this and not a Carbon hotkey + menu click:** pressing another app's menu item needs
+  Accessibility (TCC), which an ad-hoc-signed build loses on every rebuild. The defaults
+  route needs no permission, only fires inside Claude (Chrome keeps ⇧⌘N for incognito,
+  Finder for new folder), and the shortcut shows beside the menu item.
+- **Gotcha: Claude reads it at launch only.** Toggling the checkbox applies the next time
+  Claude opens. Proven to work in Electron by launching a throwaway second Claude copy and
+  reading its menu over System Events.
+- Applied at every Usage launch from `settings.newClaudeWindowShortcut` (default **on**);
+  switching it off only removes our own `@$n`, never a shortcut set by hand.
+- **Depends on the exact menu title.** If Anthropic renames the item, it silently stops.
+- "New window" here is Claude's pop-out (900×700, no sidebar). The app has **one main
+  window by design**; there's no deep link for the pop-out (`claude://code/new` opens in
+  the main window). A true second full window = second instance:
+  `open -n -a Claude --args --user-data-dir="<folder>"` (own sign-in per folder, shared
+  `~/.claude`). Labern: good to know, not wanted yet.
+
+### `AppSettings` decoding
+- Synthesised `Decodable` **throws on a missing key**, so adding a setting used to reset
+  every saved setting to defaults (`loadSettings` falls back on any decode error). There's
+  now a hand-written `init(from:)` using `decodeIfPresent` — add each new key there.
+
+### Footer
+- "Made by Labern" is now the ★★★★★ × PARADOX lockup (white, 20pt high, links to
+  paradoxica.co.uk) over `© <year> PARADOXICA Ltd. · ★★★★★ × PARADOX™`.
+  The vector is `Resources/paradox-lockup.svg`, copied into the bundle by `build_app.sh`
+  and loaded as a template `NSImage` (uses `currentColor`, so `foregroundStyle` tints it).
+
+### Empty "Usage Settings" window at launch
+- The placeholder SwiftUI scene `Settings { EmptyView() }` opened as an empty 900×450
+  window at every launch when built with the current SDK. Fixed by dropping the SwiftUI
+  `App` entirely: `@main enum UsageMain` creates `NSApplication`, sets the delegate, runs.
+
+---
+
 ## 2026-06-25 — Global hotkey toggle + custom Claude Code status line
 
 ### What was built

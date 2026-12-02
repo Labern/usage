@@ -35,8 +35,64 @@ struct AppSettings: Codable {
     var showPieIcon: Bool = true
     var separatorStyle: SeparatorStyle = .chevron
     var launchAtLogin: Bool = true
+    /// ⇧⌘N in the Claude desktop app opens a new Claude window. On by default.
+    var newClaudeWindowShortcut: Bool = true
 
     static let defaultSettings = AppSettings()
+
+    init() {}
+
+    /// Every key is optional on disk, so a settings.json written by an older
+    /// build (missing a newer key) keeps the user's choices instead of
+    /// failing to decode and silently resetting everything to defaults.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppSettings()
+        showPercent = try c.decodeIfPresent(Bool.self, forKey: .showPercent) ?? d.showPercent
+        showLastTurn = try c.decodeIfPresent(Bool.self, forKey: .showLastTurn) ?? d.showLastTurn
+        showNextSession = try c.decodeIfPresent(Bool.self, forKey: .showNextSession) ?? d.showNextSession
+        showPieIcon = try c.decodeIfPresent(Bool.self, forKey: .showPieIcon) ?? d.showPieIcon
+        separatorStyle = try c.decodeIfPresent(SeparatorStyle.self, forKey: .separatorStyle) ?? d.separatorStyle
+        launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
+        newClaudeWindowShortcut = try c.decodeIfPresent(Bool.self, forKey: .newClaudeWindowShortcut) ?? d.newClaudeWindowShortcut
+    }
+}
+
+// MARK: - ⇧⌘N in the Claude desktop app
+
+/// Gives the Claude desktop app's own File → "New Session in New Window"
+/// command the shortcut ⇧⌘N (it ships with none), or takes it away again.
+///
+/// This is a macOS per-app menu shortcut (the same thing System Settings →
+/// Keyboard → App Shortcuts writes), stored in Claude's own preferences. So
+/// it only fires inside Claude, shows next to the menu item, steals ⇧⌘N from
+/// no other app, and needs no Accessibility permission. Claude reads it at
+/// launch, so a change applies the next time Claude opens.
+enum ClaudeNewWindowShortcut {
+    static let claudeBundleID = "com.anthropic.claudefordesktop" as CFString
+    static let menuTitle = "New Session in New Window"
+    static let keyEquivalent = "@$n" // ⌘ + ⇧ + N
+    private static let prefsKey = "NSUserKeyEquivalents" as CFString
+
+    static var isInstalled: Bool {
+        let current = CFPreferencesCopyAppValue(prefsKey, claudeBundleID) as? [String: String]
+        return current?[menuTitle] == keyEquivalent
+    }
+
+    static func apply(enabled: Bool) {
+        var shortcuts = (CFPreferencesCopyAppValue(prefsKey, claudeBundleID) as? [String: String]) ?? [:]
+        if enabled {
+            guard shortcuts[menuTitle] != keyEquivalent else { return }
+            shortcuts[menuTitle] = keyEquivalent
+        } else {
+            // Only remove our own binding — never a different shortcut the
+            // user may have set for the same command by hand.
+            guard shortcuts[menuTitle] == keyEquivalent else { return }
+            shortcuts.removeValue(forKey: menuTitle)
+        }
+        CFPreferencesSetAppValue(prefsKey, shortcuts.isEmpty ? nil : shortcuts as CFDictionary, claudeBundleID)
+        CFPreferencesAppSynchronize(claudeBundleID)
+    }
 }
 
 let settingsFileURL: URL = {
