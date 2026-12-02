@@ -258,13 +258,14 @@ struct ParadoxPopoverContent: View {
     private var classic: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 14) {
-                // Centred layouts centre the title over the wheel.
-                if variant == .centredStack || variant == .centredColumns { Spacer() }
+                // Centred layouts set the title on the right.
+                let titleRight = variant == .centredStack || variant == .centredColumns
+                if titleRight { Spacer() }
                 Text("Usage").font(Brand.title(26)).foregroundStyle(Brand.ink)
                 if variant == .classicTitle {
                     settingsAndQuit.padding(.leading, 4)
                 }
-                Spacer()
+                if !titleRight { Spacer() }
                 if [.classic, .classicRight, .classicBracket].contains(variant) {
                     settingsAndQuit
                 }
@@ -415,11 +416,21 @@ struct ParadoxPopoverContent: View {
         }
     }
 
-    /// Weekly and Top Model share a left edge, whatever the block's position.
+    /// Weekly and Top Model as a small grid: labels share a left edge, the
+    /// percentages a right edge, whatever the block's position.
     private func weekBlock(alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if let weekly = data.weekly { fact("Weekly", String(format: "%.0f%%", weekly)) }
-            if let top = data.top { fact("Top Model", String(format: "%.0f%%", top)) }
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 7) {
+            if let weekly = data.weekly { weekRow("Weekly", weekly) }
+            if let top = data.top { weekRow("Top Model", top) }
+        }
+        .font(Brand.sans(13))
+    }
+
+    private func weekRow(_ label: String, _ value: Double) -> some View {
+        GridRow {
+            Text(label).foregroundStyle(Brand.muted)
+            Text(String(format: "%.0f%%", value)).monospacedDigit().foregroundStyle(Brand.ink)
+                .gridColumnAlignment(.trailing)
         }
     }
 

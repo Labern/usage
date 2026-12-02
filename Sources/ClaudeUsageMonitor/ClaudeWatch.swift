@@ -146,29 +146,30 @@ extension UsageMonitor {
     }
 }
 
-/// Out of usage: "Tokens < 0" on a small white label, the times beneath it
-/// on the black, like the facts beside the wheel.
+/// Out of usage: one white bar the full width of the popover, black type,
+/// three things spread across it: "Tokens < 0", "Wrapping up…" (only while
+/// Claude is finishing past the limit), "Refill in 48 min".
 struct LimitNotice: View {
     let notice: LimitNoticeData
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Tokens < 0").font(Brand.sans(12, medium: true)).foregroundStyle(Brand.ground)
-                .padding(.horizontal, 7).padding(.vertical, 3)
-                .background(Brand.ink)
-                .padding(.bottom, 4)
-            if let time = notice.newSession { pair("New session at", time) }
-            if let wait = notice.refillIn { pair("Refill in", wait) }
+        HStack(spacing: 0) {
+            Text("Tokens < 0").font(Brand.sans(12, medium: true))
             if notice.wrapping {
-                Text("Wrapping up…").font(Brand.sans(12)).foregroundStyle(Brand.muted)
+                Spacer(minLength: 12)
+                Text("Wrapping up…").font(Brand.sans(12))
+            }
+            Spacer(minLength: 12)
+            if let wait = notice.refillIn {
+                Text("Refill in \(wait)").font(Brand.sans(12)).monospacedDigit()
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func pair(_ label: String, _ value: String) -> some View {
-        (Text(label + " ").foregroundColor(Brand.muted) + Text(value).foregroundColor(Brand.ink))
-            .font(Brand.sans(13)).monospacedDigit()
+        .lineLimit(1)
+        .foregroundStyle(Brand.ground)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .background(Brand.ink)
     }
 }
 

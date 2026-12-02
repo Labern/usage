@@ -83,10 +83,10 @@ Width 400 pt. Padding: 24 sides, 22 top, 24 bottom.
 
 The same content as the ★★★★★ layout, centred:
 
-- Header: "Usage" alone, centred over the wheel.
+- Header: "Usage" alone, on the right.
 - The wheel centred, 30 pt below the header.
 - Beneath it (26 pt), centred in one stack: New session / time / In …; then 18 pt; then Weekly / Top
-  Model as a block, the two lines sharing a left edge. (A two-column version also exists: session details left, weekly and top model right.)
+  Model as a small grid: labels share a left edge, percentages a right edge. (A two-column version also exists: session details left, weekly and top model right.)
 - Usage per turn as in the ★★★★★ layout.
 - Footer: mark with the legal line beneath it on the left; **cog and Quit at the bottom right**.
 
@@ -114,12 +114,10 @@ The same content as the ★★★★★ layout, centred:
 When Claude Code hits a plan limit (read from the transcripts: `usageLimitNote: "wrap_up"`,
 `apiError: "usage_limit_reached"`, `usageLimitNote: "release"`):
 
-- Just above the branding:
-  - **"Tokens < 0"**: Graphik Medium 12, black on a white block, 7 × 3 pt padding.
-  - "New session at 23:30"
-  - "Refill in 48 min"
-  - "Wrapping up…" (grey), only while Claude is finishing past the limit.
-- Labels grey, values white, 13 pt, no colons.
+- Just above the branding, **one white bar the full width of the content**, black type (Graphik 12),
+  12 × 8 pt padding, three items spread across it with space between:
+  **"Tokens < 0"** (Medium) · "Wrapping up…" (only while Claude is finishing past the limit) ·
+  "Refill in 48 min".
 - Menu bar text becomes "Out until 23:30".
 
 ## New in Claude Code
