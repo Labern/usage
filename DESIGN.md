@@ -33,6 +33,10 @@ the **"Tokens < 0"** label (black text on a white block).
 
 ### The wheel's own colours (unchanged)
 
+Defined once (`WheelPalette` in `Settings.swift`) and shared: the menu bar pie fills with the same gradient
+in the ★★★★★ and Centred layouts, so the menu bar always shows the colours of the version in use. The older
+layouts keep their traffic-light pie (teal / amber / red by level).
+
 - Arc: angular gradient `#5EEAD4` → `#A78BFA` → `#F472B6`, starting at 12 o'clock.
 - Track: white at 8%.
 - Glow: a shadow in the usage colour at 50%, radius 16.
@@ -88,7 +92,7 @@ The same content as the ★★★★★ layout, centred:
 - Beneath it (26 pt), centred in one stack: New session / time / In …; then 18 pt; then Weekly / Top
   Model as a small grid: labels share a left edge, percentages a right edge. (A two-column version also exists: session details left, weekly and top model right.)
 - Usage per turn as in the ★★★★★ layout.
-- Footer: mark with the legal line beneath it on the left; **cog and Quit at the bottom right**.
+- Footer: mark with the legal line beneath it on the left; **"Settings  Quit" as words at the bottom right**.
 
 ## The mark
 

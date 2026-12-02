@@ -348,6 +348,40 @@ func saveSettings(_ settings: AppSettings) {
     try? data.write(to: settingsFileURL)
 }
 
+// MARK: - The wheel's palette, shared with the menu bar
+//
+// One definition of the wheel's colours. The popover's wheel and the menu
+// bar's pie both read it, so the menu bar always shows the colours of the
+// version of the app in use. Change the colours here and both follow.
+
+enum WheelPalette {
+    /// The arc, from 12 o'clock clockwise: teal → violet → pink.
+    static let stops: [(r: CGFloat, g: CGFloat, b: CGFloat)] = [
+        (0.369, 0.918, 0.831), // #5EEAD4
+        (0.655, 0.545, 0.980), // #A78BFA
+        (0.957, 0.447, 0.714), // #F472B6
+    ]
+
+    static var colors: [Color] { stops.map { Color(red: $0.r, green: $0.g, blue: $0.b) } }
+
+    /// The colour at a point round the circle, 0…1 from 12 o'clock, as the
+    /// wheel's angular gradient draws it (stops spread evenly over 360°).
+    static func nsColor(at fraction: CGFloat) -> NSColor {
+        let t = min(max(fraction, 0), 1) * CGFloat(stops.count - 1)
+        let i = min(Int(t), stops.count - 2)
+        let f = t - CGFloat(i)
+        let a = stops[i], b = stops[i + 1]
+        return NSColor(red: a.r + (b.r - a.r) * f, green: a.g + (b.g - a.g) * f, blue: a.b + (b.b - a.b) * f, alpha: 1)
+    }
+
+    /// Whether the layout in use draws the wheel in these colours (the
+    /// ★★★★★ layouts). The older layouts keep their traffic-light pie.
+    static var inUse: Bool {
+        let layout = sharedMonitor.settings.layout
+        return layout == .paradox || layout == .paradoxCentred
+    }
+}
+
 // MARK: - Pie icon — fills clockwise from 12 o'clock as percent rises
 
 struct PieSlice: Shape {
@@ -408,10 +442,28 @@ func renderPieIconImage(percent: Double, diameter: CGFloat = 16, trailingGap: CG
         // 90° is already 12 o'clock, and clockwise:true sweeps downward
         // from there — exactly the "fills clockwise from the top" behavior.
         let startAngle: CGFloat = 90 + rotationOffset
-        pie.appendArc(withCenter: center, radius: radius, startAngle: startAngle, endAngle: startAngle - sweep, clockwise: true)
-        pie.close()
-        nsGaugeColor(for: clamped).setFill()
-        pie.fill()
+        if WheelPalette.inUse {
+            // The wheel's own gradient: thin wedges, each in the colour the
+            // wheel has at that angle.
+            let step: CGFloat = 2
+            var done: CGFloat = 0
+            while done < sweep {
+                let width = min(step + 0.5, sweep - done)  // slight overlap: no seams
+                let wedge = NSBezierPath()
+                wedge.move(to: center)
+                wedge.appendArc(withCenter: center, radius: radius, startAngle: startAngle - done,
+                                endAngle: startAngle - done - width, clockwise: true)
+                wedge.close()
+                WheelPalette.nsColor(at: (done + step / 2) / 360).setFill()
+                wedge.fill()
+                done += step
+            }
+        } else {
+            pie.appendArc(withCenter: center, radius: radius, startAngle: startAngle, endAngle: startAngle - sweep, clockwise: true)
+            pie.close()
+            nsGaugeColor(for: clamped).setFill()
+            pie.fill()
+        }
     }
 
     image.unlockFocus()
@@ -432,8 +484,13 @@ struct MenuBarPieIcon: View {
     var body: some View {
         ZStack {
             Circle().stroke(Color.primary.opacity(0.35), lineWidth: 1.3)
-            PieSlice(percent: percent)
-                .fill(gaugeColor(for: percent))
+            if WheelPalette.inUse {
+                PieSlice(percent: percent)
+                    .fill(AngularGradient(colors: WheelPalette.colors, center: .center,
+                                          startAngle: .degrees(-90), endAngle: .degrees(270)))
+            } else {
+                PieSlice(percent: percent).fill(gaugeColor(for: percent))
+            }
         }
         .frame(width: 15, height: 15)
     }
@@ -600,10 +657,18 @@ final class SettingsWindowController {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
-        let hosting = NSHostingController(rootView: SettingsView(monitor: monitor))
+        let hosting = NSHostingController(rootView: LiveSettingsView(monitor: monitor))
         let window = NSWindow(contentViewController: hosting)
+        // No title bar: the black page runs to the top edge, the title is
+        // hidden, and only the close button stays, floating over the page.
         window.title = "Usage Settings"
-        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.styleMask = [.titled, .closable, .fullSizeContentView]
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
+        window.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        window.standardWindowButton(.zoomButton)?.isHidden = true
+        window.backgroundColor = .black
         window.isReleasedWhenClosed = false
         applyDarkAppearance(window)
         // NSWindow(contentViewController:) can pick up a stale/default frame

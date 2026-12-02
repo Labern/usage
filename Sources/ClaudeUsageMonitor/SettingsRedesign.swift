@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ServiceManagement
 import UsageCore
 
 // MARK: - Settings, in the ★★★★★ × PARADOX hand
@@ -180,7 +181,8 @@ struct ParadoxSettingsView: View {
             }
         }
         .padding(.horizontal, 28)
-        .padding(.top, 26)
+        // Room for the window's close button, which floats over the content.
+        .padding(.top, 40)
         .padding(.bottom, 30)
         .frame(width: 420)
         .background(Brand.ground)
@@ -280,5 +282,27 @@ struct TextScaleSlider: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text("Popover size"))
+    }
+}
+
+/// The live Settings window's content: the redesign, wired to the monitor.
+struct LiveSettingsView: View {
+    @ObservedObject var monitor: UsageMonitor
+
+    var body: some View {
+        ParadoxSettingsView(
+            settings: $monitor.settings,
+            menuBarText: monitor.menuBarText,
+            percent: monitor.estimatedPercent,
+            onChange: { monitor.persistSettings() },
+            onShortcutChange: { on in
+                ClaudeNewWindowShortcut.apply(enabled: on)
+                monitor.onNewClaudeWindowShortcutChanged?()
+                if on { ClaudeNewWindowShortcut.hasAccessibility(prompt: true) }
+            },
+            onLoginChange: { on in
+                if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
+            }
+        )
     }
 }

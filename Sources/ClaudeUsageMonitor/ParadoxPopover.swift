@@ -379,7 +379,9 @@ struct ParadoxPopoverContent: View {
     }
 
     private var settingsAndQuit: some View {
-        PopoverControls(onSettings: onSettings, onQuit: onQuit)
+        // Centred spells it out: "Settings  Quit".
+        PopoverControls(style: variant == .centredStack || variant == .centredColumns ? .words : Brand.controlsStyle,
+                        onSettings: onSettings, onQuit: onQuit)
     }
 
     /// The wheel centred, then the same details as beside it in the classic

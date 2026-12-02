@@ -4,8 +4,12 @@ cd "$(dirname "$0")"
 
 swift build -c release
 
-APP="Usage.app"
+# Assemble the bundle outside the Desktop: iCloud's file provider keeps adding
+# Finder attributes to anything in a synced folder, and codesign refuses a
+# bundle that has them ("resource fork … detritus not allowed").
+APP="${TMPDIR:-/tmp}/usage-build/Usage.app"
 rm -rf "$APP"
+mkdir -p "$(dirname "$APP")"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 cp .build/release/Usage "$APP/Contents/MacOS/Usage"

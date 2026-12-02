@@ -507,7 +507,7 @@ struct GaugeView: View {
                 .trim(from: 0, to: percent / 100)
                 .stroke(
                     AngularGradient(
-                        colors: [.accentTeal, .accentViolet, .accentPink],
+                        colors: WheelPalette.colors,
                         center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)
                     ),
                     style: StrokeStyle(lineWidth: 14, lineCap: .round)
