@@ -134,6 +134,15 @@ a 4 pt white dot, then "New in Claude Code · 2" (11, grey; white on hover). Cli
 Settings › Appearance › Size: a slider from **85% to 130%** in steps of 5. 100% is the design size and the
 default. It scales the whole popover, wheel included, and everything stays sharp.
 
+## Appearance choices
+
+Settings › Appearance offers only:
+
+- **Style: Legacy | Minimalist.** Legacy is the app as it was before this design (gradient, full layout).
+  Minimalist is this design.
+- **Layout: Full | Centred**, shown only when Minimalist is chosen (fades in).
+- **Size**: the 85–130% slider.
+
 ## Settings (redesign)
 
 Width 420 pt, black ground, padding 28 sides, 26 top, 30 bottom.

@@ -102,23 +102,49 @@ struct ParadoxSettingsView: View {
         )
     }
 
+    /// Legacy = the app as it was before the ★★★★★ design (gradient, full
+    /// layout); Minimalist = the ★★★★★ design, Full or Centred.
+    private var styleBinding: Binding<AppStyle> {
+        Binding(
+            get: { AppStyle(settings.layout) },
+            set: { style in
+                switch style {
+                case .legacy: settings.theme = .legacy; settings.layout = .full
+                case .minimalist: settings.theme = .paradox; settings.layout = .paradox
+                }
+                onChange()
+            }
+        )
+    }
+
+    private var minimalBinding: Binding<MinimalLayout> {
+        Binding(
+            get: { settings.layout == .paradoxCentred ? .centred : .full },
+            set: { choice in
+                settings.layout = choice == .centred ? .paradoxCentred : .paradox
+                onChange()
+            }
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Settings").font(Brand.title(26)).foregroundStyle(Brand.ink)
 
             section("Appearance") {
-                row("Theme", cut: "The ★★★★★ layouts are always black. Only Full and Minimal use it.") {
-                    BrandSegment(options: AppTheme.allCases, label: { $0.label }, selection: bind(\.theme))
+                row("Style") {
+                    BrandSegment(options: AppStyle.allCases, label: { $0.label }, selection: styleBinding)
                 }
-                row("Layout") {
-                    BrandSegment(options: AppLayout.allCases, label: { $0 == .minimalist ? "Minimal" : $0.label },
-                                 selection: bind(\.layout))
+                // Full | Centred only exists in the Minimalist style.
+                if AppStyle(settings.layout) == .minimalist {
+                    row("Layout") {
+                        BrandSegment(options: MinimalLayout.allCases, label: { $0.label }, selection: minimalBinding)
+                    }
+                    .transition(.opacity)
                 }
                 row("Size") { TextScaleSlider(scale: bind(\.textScale), compact: true) }
-                if proposal == .remove {
-                    note("Full and Minimal could go too: the old designs, kept only for the old look.")
-                }
             }
+            .animation(.easeOut(duration: 0.2), value: settings.layout)
 
             section("Menu bar") {
                 // What the menu bar will show, drawn as the menu bar draws it.
@@ -272,9 +298,7 @@ struct TextScaleSlider: View {
                 Spacer(minLength: 8)
             }
             Text("Aa").font(.system(size: 10)).foregroundStyle(Brand.muted)
-            Slider(value: $scale, in: 0.85...1.3, step: 0.05)
-                .controlSize(.small)
-                .tint(Brand.ink)
+            BrandSlider(value: $scale, range: 0.85...1.3, step: 0.05)
                 .frame(width: compact ? 120 : 160)
             Text("Aa").font(.system(size: 15)).foregroundStyle(Brand.muted)
             Text("\(Int((scale * 100).rounded()))%").font(.system(size: 11)).monospacedDigit()
@@ -304,5 +328,64 @@ struct LiveSettingsView: View {
                 if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
             }
         )
+    }
+}
+
+// MARK: - Appearance choices
+
+/// The two styles Settings offers. Stored as `AppSettings.layout` (and theme).
+enum AppStyle: CaseIterable, Hashable {
+    case legacy, minimalist
+
+    init(_ layout: AppLayout) {
+        self = (layout == .paradox || layout == .paradoxCentred) ? .minimalist : .legacy
+    }
+
+    var label: String { self == .legacy ? "Legacy" : "Minimalist" }
+}
+
+/// The Minimalist style's two layouts.
+enum MinimalLayout: CaseIterable, Hashable {
+    case full, centred
+    var label: String { self == .full ? "Full" : "Centred" }
+}
+
+/// A hairline track, white up to the value, a small white knob. Drag or
+/// click anywhere on it; it snaps to `step`. Arrow keys work through the
+/// accessibility adjustable action.
+struct BrandSlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let f = (value - range.lowerBound) / (range.upperBound - range.lowerBound)
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Brand.hairlineInk).frame(height: 1)
+                Rectangle().fill(Brand.ink).frame(width: w * f, height: 1)
+                Circle().fill(Brand.ink).frame(width: 10, height: 10)
+                    .offset(x: w * f - 5)
+            }
+            .frame(height: geo.size.height)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                let raw = range.lowerBound + Double(min(max(g.location.x / w, 0), 1)) * (range.upperBound - range.lowerBound)
+                let snapped = (raw / step).rounded() * step
+                let clamped = min(max(snapped, range.lowerBound), range.upperBound)
+                if abs(clamped - value) > 0.0001 { value = clamped }
+            })
+        }
+        .frame(height: 16)
+        .accessibilityElement()
+        .accessibilityValue(Text("\(Int((value * 100).rounded()))%"))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: value = min(value + step, range.upperBound)
+            case .decrement: value = max(value - step, range.lowerBound)
+            @unknown default: break
+            }
+        }
     }
 }
