@@ -682,23 +682,18 @@ struct ParadoxLockup: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            // An author's credit, like "A film by …": A [lockup] app.
             if let image = Self.image {
-                HStack(alignment: .center, spacing: 5) {
-                    Text("A")
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(height: 19)
-                        .foregroundStyle(.white)
-                    Text("app")
-                }
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.6))
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(height: 19)
+                    .foregroundStyle(.white)
             }
             Spacer()
             Text("© \(String(Self.year)) PARADOXICA Ltd. · ★★★★★ × PARADOX™")
                 .font(.system(size: 10))
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(.white.opacity(0.45))
         }
         // The whole mark is the click target, not just its inked pixels.
