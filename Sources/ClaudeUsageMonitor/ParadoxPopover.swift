@@ -258,6 +258,8 @@ struct ParadoxPopoverContent: View {
     private var classic: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 14) {
+                // Centred layouts centre the title over the wheel.
+                if variant == .centredStack || variant == .centredColumns { Spacer() }
                 Text("Usage").font(Brand.title(26)).foregroundStyle(Brand.ink)
                 if variant == .classicTitle {
                     settingsAndQuit.padding(.leading, 4)
@@ -413,8 +415,9 @@ struct ParadoxPopoverContent: View {
         }
     }
 
+    /// Weekly and Top Model share a left edge, whatever the block's position.
     private func weekBlock(alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 7) {
+        VStack(alignment: .leading, spacing: 7) {
             if let weekly = data.weekly { fact("Weekly", String(format: "%.0f%%", weekly)) }
             if let top = data.top { fact("Top Model", String(format: "%.0f%%", top)) }
         }

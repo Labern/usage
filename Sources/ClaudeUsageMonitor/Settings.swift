@@ -161,12 +161,17 @@ enum ClaudeNewWindowShortcut {
         CFPreferencesAppSynchronize(claudeBundleID)
     }
 
+    /// Asks macOS at most once per run, so the system dialog never repeats.
+    nonisolated(unsafe) private static var askedThisRun = false
+
     /// Whether macOS lets Usage press another app's menu items (Accessibility).
     /// With `prompt`, macOS shows its own dialog pointing at System Settings.
     @discardableResult
     static func hasAccessibility(prompt: Bool) -> Bool {
+        let ask = prompt && !askedThisRun
+        if ask { askedThisRun = true }
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        return AXIsProcessTrustedWithOptions([key: prompt] as CFDictionary)
+        return AXIsProcessTrustedWithOptions([key: ask] as CFDictionary)
     }
 
     /// Presses Claude's File → "New Session in New Window" directly.

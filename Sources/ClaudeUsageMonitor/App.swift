@@ -1034,10 +1034,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ClaudeNewWindowShortcut.apply(enabled: sharedMonitor.settings.newClaudeWindowShortcut)
         sharedMonitor.onNewClaudeWindowShortcutChanged = { [weak self] in self?.syncNewClaudeWindowHotKey() }
         syncNewClaudeWindowHotKey()
-        if sharedMonitor.settings.newClaudeWindowShortcut {
-            // Ask for Accessibility up front, not on the first key press.
-            ClaudeNewWindowShortcut.hasAccessibility(prompt: true)
-        }
+        // No Accessibility prompt at launch: it reappeared on every relaunch
+        // until granted. macOS asks once, when ⇧⌘N is first used or switched on.
     }
 
     /// Registers a system-wide ⌘E that toggles the popover, regardless of

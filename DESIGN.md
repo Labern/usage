@@ -1,0 +1,168 @@
+# Usage — ★★★★★ × PARADOX design
+
+How the Usage menu bar app looks and behaves in its current design. The values below are taken from the
+code (`Sources/ClaudeUsageMonitor/ParadoxPopover.swift`, `BrandControls.swift`, `ClaudeWatch.swift`,
+`SettingsRedesign.swift`). This file does not cover the old Legacy theme or the Full and Minimalist
+layouts.
+
+## Principles
+
+- **Your brand, not an interpretation of it.** Black, white, one grey, Graphik, Canela, the real mark. No
+  invented accents.
+- **Less is more.** Remove before restyling. Every element earns its place; labels are short and plain.
+- **No green or teal on black anywhere except inside the wheel.** The wheel is the one place with colour.
+- **The wheel and its number are fixed.** Everything around them can change; they don't.
+- **Borders, not shadows. Square corners.** Hairline rules separate sections; nothing is rounded except
+  switches.
+- **Motion is subtle and has a reason.** Short fades, one small spring, nothing that loops for show. Reduce
+  Motion is always honoured.
+
+## Colour
+
+| Token | Value | Use |
+|---|---|---|
+| `ground` | `#000000` | Every background. Pure black. |
+| `ink` | `#FFFFFF` | Values, titles, model names, the mark. |
+| `muted` | `#A6A6A6` (white 0.65) | Labels, times, legal line, controls at rest. |
+| `hairline` | `#2A2A2A` (white 0.165) | Rules between sections. |
+| `hairlineInk` | white 0.40 | Off switches, the dot between grey words. |
+| Menu bar preview strip | white 0.09 | The faux menu bar in Settings. |
+
+Rules: values in white, labels in grey. No white on white or black on black. The only inverted element is
+the **"Tokens < 0"** label (black text on a white block).
+
+### The wheel's own colours (unchanged)
+
+- Arc: angular gradient `#5EEAD4` → `#A78BFA` → `#F472B6`, starting at 12 o'clock.
+- Track: white at 8%.
+- Glow: a shadow in the usage colour at 50%, radius 16.
+
+## Typography
+
+| Role | Face | Size (pt) | Colour |
+|---|---|---|---|
+| Title "Usage" / "Settings" | **Canela Regular** (fallback: system serif) | 26 | ink |
+| Session time (e.g. 23:29) | Graphik Regular, tabular digits | 22 | ink |
+| Body: model names, values, facts | Graphik Regular | 13 | ink / muted |
+| Secondary: times since, captions | Graphik Regular | 12 | muted |
+| Section headers in Settings | Graphik Regular, UPPERCASE, tracking 1.4 | 9.5 | muted |
+| Legal line | Graphik Regular | 10 | muted |
+| "Tokens < 0" label | Graphik Medium | 12 | ground on ink |
+| Wheel number | system bold monospaced (unchanged) | 38 | white |
+| "USED" | system semibold (unchanged) | 13 | white 50% |
+
+- Graphik is loaded by PostScript name (`Graphik-Regular`, `Graphik-Medium`); if missing, the system font
+  at the same weight.
+- Numbers that line up in columns use tabular digits.
+- **No colons after labels**: "New session", "In 48 min", "Weekly 20%", "Top Model 20%".
+- Label + value pairs: label in grey, then a space, then value in white, same size.
+- Title options also drawn for comparison: Canela Deck, Canela Text, Graphik Light, Regular, Medium,
+  Semibold. Canela Regular is the one in use.
+
+## Layout — the ★★★★★ layout (default)
+
+Width 400 pt. Padding: 24 sides, 22 top, 24 bottom.
+
+1. **Header**: "Usage" (Canela 26) on the left; cog and Quit on the right.
+2. **Wheel + facts** (36 pt below header): the wheel (136 × 136) on the left; on the right, aligned
+   right:
+   - "New session" (13, grey)
+   - the time (22, white), 5 pt below
+   - "In 48 min", 5 pt below
+   - 20 pt gap, then "Weekly 20%", then "Top Model 20%" 7 pt below
+3. Hairline rule, 28 pt below.
+4. **Usage per turn**: header (12, grey) 20 pt below the rule; five rows, 13 pt apart:
+   model name (13, white) left; time since (12, grey) right-aligned beside its figure; figure (13, white,
+   tabular) at the right edge. Model names are written "Fable 5.2", "Opus 5.5" (from `claude-fable-5-2`).
+5. **Notices** (only when there is something): just above the branding.
+6. Hairline rule, 24 pt below.
+7. **Footer** (16 pt below the rule): the one-line ★★★★★ × PARADOX™ mark, 150 pt wide, on the left;
+   "© 2026 PARADOXICA Ltd." (10, grey) on the right. The whole footer opens paradoxica.co.uk.
+
+## Layout — Centred
+
+The same content as the ★★★★★ layout, centred:
+
+- Header: "Usage" alone, centred over the wheel.
+- The wheel centred, 30 pt below the header.
+- Beneath it (26 pt), centred in one stack: New session / time / In …; then 18 pt; then Weekly / Top
+  Model as a block, the two lines sharing a left edge. (A two-column version also exists: session details left, weekly and top model right.)
+- Usage per turn as in the ★★★★★ layout.
+- Footer: mark with the legal line beneath it on the left; **cog and Quit at the bottom right**.
+
+## The mark
+
+- The **one-line** ★★★★★ × PARADOX mark from the brand kit (`paradox-horizontal-paradox-white.svg`),
+  flattened to plain outlines (`Resources/paradox-horizontal.svg`), drawn in white.
+- **TM**: the letters "TM" in Canela Regular at one fifth of the PARADOX size, cap top on PARADOX's cap
+  line, 5 units after the X.
+- Never recoloured, never redrawn, never retyped as text.
+- The bracketed lockup is the alternative footer (with the long legal line
+  "© 2026 PARADOXICA Ltd. · ★★★★★ × PARADOX™").
+
+## Controls
+
+- **Cog and Quit**: grey at rest, white under the pointer (0.22 s ease-out fade); the cog turns an eighth
+  (45°) on hover. With Reduce Motion: fade only, no turn.
+- Styles drawn for comparison: hairline glyphs (cog + power), words ("Settings  Quit"), small capitals
+  ("SETTINGS · QUIT"), a single ellipsis menu. Recommendation: the word "Settings" beside "Quit", because
+  everything else is type.
+- Touch targets at least 22 × 22 pt.
+
+## Out of usage
+
+When Claude Code hits a plan limit (read from the transcripts: `usageLimitNote: "wrap_up"`,
+`apiError: "usage_limit_reached"`, `usageLimitNote: "release"`):
+
+- Just above the branding:
+  - **"Tokens < 0"**: Graphik Medium 12, black on a white block, 7 × 3 pt padding.
+  - "New session at 23:30"
+  - "Refill in 48 min"
+  - "Wrapping up…" (grey), only while Claude is finishing past the limit.
+- Labels grey, values white, 13 pt, no colons.
+- Menu bar text becomes "Out until 23:30".
+
+## New in Claude Code
+
+A quiet line just above the branding when the app has found something new in Claude Code's transcripts:
+a 4 pt white dot, then "New in Claude Code · 2" (11, grey; white on hover). Clicking it opens the list.
+
+## Size
+
+Settings › Appearance › Size: a slider from **85% to 130%** in steps of 5. 100% is the design size and the
+default. It scales the whole popover, wheel included, and everything stays sharp.
+
+## Settings (redesign)
+
+Width 420 pt, black ground, padding 28 sides, 26 top, 30 bottom.
+
+- Title "Settings" in Canela 26.
+- Sections, each with a hairline above and an UPPERCASE 9.5 pt tracked label: Appearance, Menu bar, Claude,
+  Startup (proposed: Alerts).
+- Every row: label (13, white) and optional detail beneath (11, grey) on the left; its control on the right
+  edge, so the controls form one column.
+- **Text choices** (Theme, Layout, Separator): plain words, the chosen one white with a 1 pt white line
+  under it, the others grey. The line slides to a new choice (spring, response 0.32, damping 0.86).
+- **Switches**: 28 × 16 capsule. Off: 1 pt grey outline, grey knob. On: white fill, black knob. The knob
+  springs across (response 0.28, damping 0.8).
+- **Menu bar preview**: a strip in white 0.09, 26 pt tall, showing the pie icon and text exactly as the
+  menu bar will.
+- Wording: "⇧⌘N opens a new window", detail "Inside Claude". "Open at login".
+- Proposed additions: Alerts (warn at 70/80/90%, when I run out, new in Claude Code); a choice of key to
+  open Usage. Proposed removals: Theme (does nothing on the ★★★★★ layouts), Last turn (unreadable at
+  menu-bar size), Separator (four near-identical marks).
+
+## Motion
+
+- Hover fades: 0.12–0.22 s ease-out.
+- Cog: 45° turn on hover.
+- Choice underline and switch knob: short springs.
+- Nothing loops except a deliberate status pulse; Reduce Motion removes turns and springs.
+
+## Rejected (don't bring back)
+
+- Green or teal accents on black.
+- The five-star meter and big serif percentage in place of the wheel.
+- A verbose, outlined out-of-usage card with weekly and model lines; a full white card.
+- Grey backgrounds, shadows, rounded cards.
+- "A ★★★★★ × PARADOX app" / "Made by" wording.
