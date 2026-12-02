@@ -801,7 +801,12 @@ struct MenuContentView: View {
                     }
                 }
 
-                if let predicted = sessionRunOutEstimate(
+                // Minimalist keeps only the gauge, the recent turns and the
+                // footer. The connect panel still appears there when it's
+                // needed: not connected yet, or the last sync failed.
+                let minimalist = monitor.settings.layout == .minimalist
+
+                if !minimalist, let predicted = sessionRunOutEstimate(
                     percent: monitor.syncState.sessionPercent,
                     resetsAt: monitor.syncState.sessionResetsAt
                 ) {
@@ -817,11 +822,15 @@ struct MenuContentView: View {
                     }
                 }
 
-                Divider().background(Color.white.opacity(0.1))
-                ConnectPanel(monitor: monitor)
+                if !minimalist || !monitor.isConnected || monitor.syncState.lastFetchFailed {
+                    Divider().background(Color.white.opacity(0.1))
+                    ConnectPanel(monitor: monitor)
+                }
 
-                Divider().background(Color.white.opacity(0.1))
-                PhoneDashboardPanel(monitor: monitor)
+                if !minimalist {
+                    Divider().background(Color.white.opacity(0.1))
+                    PhoneDashboardPanel(monitor: monitor)
+                }
 
                 Divider().background(Color.white.opacity(0.1))
                 HStack {

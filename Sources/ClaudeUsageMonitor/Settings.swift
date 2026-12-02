@@ -41,8 +41,24 @@ enum AppTheme: String, Codable, CaseIterable {
 
     var label: String {
         switch self {
-        case .paradox: return "★★★★★ × PARADOX"
+        case .paradox: return "Black"
         case .legacy: return "Legacy"
+        }
+    }
+}
+
+/// How much the popover shows. Independent of the theme: either layout
+/// works in either appearance.
+enum AppLayout: String, Codable, CaseIterable {
+    /// Everything.
+    case full
+    /// Only the gauge, the recent turns and the footer.
+    case minimalist
+
+    var label: String {
+        switch self {
+        case .full: return "Full"
+        case .minimalist: return "Minimalist"
         }
     }
 }
@@ -63,6 +79,7 @@ struct AppBackground: View {
 
 struct AppSettings: Codable {
     var theme: AppTheme = .paradox
+    var layout: AppLayout = .full
     var showPercent: Bool = true
     var showLastTurn: Bool = false
     var showNextSession: Bool = true
@@ -87,6 +104,7 @@ struct AppSettings: Codable {
         let d = AppSettings()
         // `try?`: an unknown theme name (from a newer build) falls back to the default.
         theme = (try? c.decodeIfPresent(AppTheme.self, forKey: .theme)) ?? d.theme
+        layout = (try? c.decodeIfPresent(AppLayout.self, forKey: .layout)) ?? d.layout
         showPercent = try c.decodeIfPresent(Bool.self, forKey: .showPercent) ?? d.showPercent
         showLastTurn = try c.decodeIfPresent(Bool.self, forKey: .showLastTurn) ?? d.showLastTurn
         showNextSession = try c.decodeIfPresent(Bool.self, forKey: .showNextSession) ?? d.showNextSession
@@ -442,6 +460,13 @@ struct SettingsView: View {
                     Picker("", selection: binding(\.theme)) {
                         ForEach(AppTheme.allCases, id: \.self) { theme in
                             Text(theme.label).tag(theme)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    Picker("", selection: binding(\.layout)) {
+                        ForEach(AppLayout.allCases, id: \.self) { layout in
+                            Text(layout.label).tag(layout)
                         }
                     }
                     .pickerStyle(.segmented)

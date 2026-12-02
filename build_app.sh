@@ -60,7 +60,10 @@ fi
 if [ -n "$DEV_ID" ]; then
   codesign --force --options runtime --timestamp --sign "$DEV_ID" --identifier "$BUNDLE_ID" "$APP"
   echo "› signed with Apple Developer ID — trusted, notarizable"
-elif [ -n "$APPLE_DEV" ] && codesign --force --sign "$APPLE_DEV" --identifier "$BUNDLE_ID" "$APP" 2>/dev/null; then
+elif [ -n "$APPLE_DEV" ] && { codesign --force --sign "$APPLE_DEV" --identifier "$BUNDLE_ID" "$APP" \
+    || { sleep 2; codesign --force --sign "$APPLE_DEV" --identifier "$BUNDLE_ID" "$APP"; }; }; then
+  # Tried twice, errors shown: a busy keychain can fail the first attempt, and
+  # silently dropping to ad-hoc would throw away the Accessibility grant.
   echo "› signed with Apple Development certificate — stable identity"
 else
   echo "› ad-hoc signing (no certificate found; permissions reset on every build)"
