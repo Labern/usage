@@ -576,6 +576,11 @@ struct ParadoxPopover: View {
             ? sessionRunOutEstimate(percent: monitor.syncState.sessionPercent,
                                     resetsAt: monitor.syncState.sessionResetsAt)
             : nil
+        // Shown, but you won't run out before the session resets: say so, rather than
+        // dropping the line (which made Show and Hide look the same).
+        let burnText: String? = !monitor.settings.showBurn ? nil
+            : burn.map { $0.formatted(date: .omitted, time: .shortened) }
+              ?? (monitor.syncState.sessionResetsAt != nil && monitor.activeLimit == nil ? "After reset" : nil)
         return ParadoxPopoverData(
             percent: monitor.estimatedPercent,
             newSession: monitor.syncState.sessionResetsAt?.formatted(date: .omitted, time: .shortened),
@@ -596,7 +601,7 @@ struct ParadoxPopover: View {
                 ? (monitor.syncState.lastFetchFailed ? "Reconnect" : nil)
                 : "Connect Claude account",
             limit: monitor.limitNotice,
-            burnAt: burn?.formatted(date: .omitted, time: .shortened),
+            burnAt: burnText,
             burnIn: burn.map(durationUntil),
             resets: monitor.settings.showResets ? monitor.limitResets.flatMap { $0.total > 0 ? $0.total : nil } : nil,
             resetsDetail: monitor.limitResets.map { resetsDescription($0, topModel: monitor.syncState.topModelName) },
@@ -728,6 +733,11 @@ func renderParadoxMockups(to folder: String) {
     out.percent = 100
     out.limit = LimitNoticeData(newSession: "23:30", refillIn: "48 min", wrapping: true)
     save(ParadoxPopoverContent(data: out, variant: .classicRight), as: "limit-notice", in: dir)
+    var calm = ParadoxPopoverData.sample
+    calm.burnAt = "After reset"
+    save(ParadoxPopoverContent(data: calm, variant: .centredStack), as: "centred-burn-after-reset", in: dir)
+    calm.burnAt = nil
+    save(ParadoxPopoverContent(data: calm, variant: .centredStack), as: "centred-burn-hidden", in: dir)
     out.limit = LimitNoticeData(newSession: "23:30", refillIn: "48 min", wrapping: true, resets: 3)
     save(ParadoxPopoverContent(data: out, variant: .classicRight), as: "limit-notice-resets", in: dir)
     out.limit = LimitNoticeData(newSession: "23:30", refillIn: "48 min", wrapping: false, resets: 1)
