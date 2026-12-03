@@ -141,15 +141,13 @@ private func drawRingImage(percent: Double, diameter: CGFloat) -> NSImage {
         let track = NSBezierPath(); track.appendArc(withCenter: c, radius: r, startAngle: 0, endAngle: 360)
         track.lineWidth = 2.2; NSColor(white: 1, alpha: 0.18).setStroke(); track.stroke()
         let sweep = CGFloat(min(max(percent, 0), 100) / 100) * 360
-        var done: CGFloat = 0
-        while done < sweep {
-            let step = min(3, sweep - done)
-            let arc = NSBezierPath()
-            arc.appendArc(withCenter: c, radius: r, startAngle: 90 - done, endAngle: 90 - done - step - 0.3, clockwise: true)
-            arc.lineWidth = 2.2; arc.lineCapStyle = .butt
-            WheelPalette.nsColor(at: (done + step / 2) / 360).setStroke(); arc.stroke()
-            done += step
-        }
+        guard sweep > 0 else { return true }
+        // The arc as a shape (its stroke outline), filled with one smooth conic
+        // gradient: the colours blend, no segments.
+        let arc = CGMutablePath()
+        arc.addArc(center: c, radius: r, startAngle: .pi / 2, endAngle: .pi / 2 - sweep * .pi / 180, clockwise: true)
+        let outline = arc.copy(strokingWithWidth: 2.2, lineCap: .butt, lineJoin: .miter, miterLimit: 1)
+        WheelPalette.fillConic(outline, center: c, radius: r + 1.2, startAngle: 90, sweep: sweep, spanFilled: true)
         return true
     }
 }

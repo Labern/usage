@@ -58,8 +58,11 @@ enum MenuIcon: CaseIterable, Hashable {
 /// The menu bar pie's colours. Legacy: the original teal, amber and red by
 /// level. Modern: the wheel's own gradient.
 enum PieColour: String, Codable, CaseIterable {
-    case legacy, modern
-    var label: String { self == .legacy ? "Legacy" : "Modern" }
+    /// legacy: teal / amber / red by level. modern: one solid colour, the
+    /// wheel's tip ("where you are"). gradient: the smooth teal → violet → pink
+    /// across the filled part ("how much you've done").
+    case legacy, modern, gradient
+    var label: String { self == .legacy ? "Legacy" : self == .modern ? "Solid" : "Gradient" }
 }
 
 enum AppLayout: String, Codable, CaseIterable {
@@ -399,6 +402,37 @@ enum WheelPalette {
 
     static var colors: [Color] { stops.map { Color(red: $0.r, green: $0.g, blue: $0.b) } }
 
+    /// Fills `path` (y-up drawing coordinates) with a smooth conic gradient
+    /// running clockwise from `startAngle` (degrees, 90 = 12 o'clock). Drawn
+    /// per pixel, so the colours blend continuously. `spanFilled`: the whole
+    /// teal → violet → pink fits into `sweep`; otherwise it spans the circle.
+    static func fillConic(_ path: CGPath, center: CGPoint, radius: CGFloat, startAngle: CGFloat, sweep: CGFloat, spanFilled: Bool) {
+        guard let ctx = NSGraphicsContext.current?.cgContext, sweep > 0 else { return }
+        let span = spanFilled ? max(sweep, 0.5) : 360
+        let px = 96                                   // gradient image size: plenty for a 16 pt icon at 2×
+        guard let bitmap = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
+                                     space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        let half = CGFloat(px) / 2
+        for j in 0..<px {
+            for i in 0..<px {
+                let dx = CGFloat(i) + 0.5 - half, dy = CGFloat(j) + 0.5 - half   // y-up: bitmap contexts draw bottom-up
+                var deg = startAngle - atan2(dy, dx) * 180 / .pi                  // clockwise distance from start
+                deg = deg.truncatingRemainder(dividingBy: 360); if deg < 0 { deg += 360 }
+                let c = nsColor(at: min(deg / span, 1))
+                bitmap.setFillColor(red: c.redComponent, green: c.greenComponent, blue: c.blueComponent, alpha: 1)
+                bitmap.fill(CGRect(x: i, y: j, width: 1, height: 1))
+            }
+        }
+        guard let image = bitmap.makeImage() else { return }
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.clip()
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+        ctx.restoreGState()
+    }
+
     /// The colour at a point round the circle, 0…1 from 12 o'clock, as the
     /// wheel's angular gradient draws it (stops spread evenly over 360°).
     static func nsColor(at fraction: CGFloat) -> NSColor {
@@ -413,7 +447,8 @@ enum WheelPalette {
     nonisolated(unsafe) static var fullGradientInPie = false
 
     /// Whether the pie uses these colours: Settings › Menu bar › Pie colour.
-    static var inUse: Bool { sharedMonitor.settings.pieColour == .modern }
+    static var inUse: Bool { sharedMonitor.settings.pieColour != .legacy }
+    static var gradientPie: Bool { sharedMonitor.settings.pieColour == .gradient }
 }
 
 // MARK: - Pie icon — fills clockwise from 12 o'clock as percent rises
@@ -449,7 +484,7 @@ struct PieSlice: Shape {
 nonisolated(unsafe) private var iconCache: [String: NSImage] = [:]
 
 func renderPieIconImage(percent: Double, diameter: CGFloat = 16, trailingGap: CGFloat = 6, rotationOffset: CGFloat = 0) -> NSImage {
-    let key = "pie|\(Int(percent.rounded()))|\(diameter)|\(trailingGap)|\(WheelPalette.inUse)|\(WheelPalette.fullGradientInPie)"
+    let key = "pie|\(Int(percent.rounded()))|\(diameter)|\(trailingGap)|\(sharedMonitor.settings.pieColour.rawValue)"
     if rotationOffset == 0, let hit = iconCache[key] { return hit }
     let image = drawPieIconImage(percent: percent, diameter: diameter, trailingGap: trailingGap, rotationOffset: rotationOffset)
     if rotationOffset == 0 { if iconCache.count > 400 { iconCache.removeAll() }; iconCache[key] = image }
@@ -496,26 +531,21 @@ private func drawPieIconImage(percent: Double, diameter: CGFloat, trailingGap: C
         // from there — exactly the "fills clockwise from the top" behavior.
         let startAngle: CGFloat = 90 + rotationOffset
         if WheelPalette.inUse {
-            // The wheel's own gradient: thin wedges, each in the colour the
-            // wheel has at that angle.
-            let step: CGFloat = 2
-            var done: CGFloat = 0
-            while done < sweep {
-                let width = min(step + 0.5, sweep - done)  // slight overlap: no seams
-                let wedge = NSBezierPath()
-                wedge.move(to: center)
-                wedge.appendArc(withCenter: center, radius: radius, startAngle: startAngle - done,
-                                endAngle: startAngle - done - width, clockwise: true)
-                wedge.close()
-                // Default: the colour the wheel has at this angle. With
-                // `pieFullGradient` the whole gradient fits into the filled part.
-                // Modern: the whole teal → violet → pink gradient across the filled
-                // part, so the new colours show at any level (by angle, a low
-                // level only ever reached the teal start and looked like Legacy).
-                let at = (done + step / 2) / max(sweep, 1)
-                WheelPalette.nsColor(at: at).setFill()
-                wedge.fill()
-                done += step
+            // Modern: one solid colour — the colour at the tip of the popover's
+            // wheel for this level (teal low, violet mid, pink high). Only the
+            // ring uses a gradient (Labern, 2026-12-03: "solid colours only").
+            if WheelPalette.gradientPie {
+                let shape = CGMutablePath()
+                shape.move(to: center)
+                shape.addArc(center: center, radius: radius, startAngle: startAngle * .pi / 180,
+                             endAngle: (startAngle - sweep) * .pi / 180, clockwise: true)
+                shape.closeSubpath()
+                WheelPalette.fillConic(shape, center: center, radius: radius, startAngle: startAngle, sweep: sweep, spanFilled: true)
+            } else {
+                pie.appendArc(withCenter: center, radius: radius, startAngle: startAngle, endAngle: startAngle - sweep, clockwise: true)
+                pie.close()
+                WheelPalette.nsColor(at: CGFloat(clamped / 100)).setFill()
+                pie.fill()
             }
         } else {
             pie.appendArc(withCenter: center, radius: radius, startAngle: startAngle, endAngle: startAngle - sweep, clockwise: true)

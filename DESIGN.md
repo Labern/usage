@@ -38,8 +38,11 @@ the **"Tokens < 0"** label (black text on a white block).
 ### The wheel's own colours (unchanged)
 
 Defined once (`WheelPalette` in `Settings.swift`) and shared with the menu bar pie. Settings › Menu bar ›
-**Pie colour: Legacy | Modern** (shown under the Pie icon switch). Modern fills the pie with the wheel's
-gradient; Legacy is the original teal / amber / red by level. Default: Modern.
+**Pie colour: Legacy | Solid | Gradient** (shown under the Pie icon switch). Solid fills the pie with **one solid
+colour** ("where you are"): the colour at the tip of the wheel for the current level (teal → violet → pink). Legacy is the
+original teal / amber / red by level. Gradient: the smooth teal → violet → pink across the filled part ("how much you've done"). Default: Solid.
+The **Ring** icon always uses the gradient, drawn smooth
+(per pixel, no slices).
 
 - Arc: angular gradient `#5EEAD4` → `#A78BFA` → `#F472B6`, starting at 12 o'clock.
 - Track: white at 8%.

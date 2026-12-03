@@ -663,6 +663,21 @@ func renderParadoxMockups(to folder: String) {
         }
     }.padding(24), as: "pie-modern-full", in: dir)
     WheelPalette.fullGradientInPie = false
+    var rows: [(String, [NSImage])] = []
+    for colour in PieColour.allCases {
+        sharedMonitor.settings.pieColour = colour
+        rows.append((colour.label, [28.0, 64.0, 92.0].map { renderPieIconImage(percent: $0, diameter: 96, trailingGap: 0) }))
+    }
+    rows.append(("Ring", [28.0, 64.0, 92.0].map { renderRingImage(percent: $0, diameter: 96) }))
+    sharedMonitor.settings.pieColour = keepPie
+    save(VStack(alignment: .leading, spacing: 14) {
+        ForEach(rows.indices, id: \.self) { i in
+            HStack(spacing: 20) {
+                Text(rows[i].0).font(Brand.sans(13)).foregroundStyle(Brand.muted).frame(width: 80, alignment: .leading)
+                ForEach(rows[i].1.indices, id: \.self) { k in Image(nsImage: rows[i].1[k]) }
+            }
+        }
+    }.padding(20), as: "pie-closeup", in: dir)
     sharedMonitor.settings.pieColour = keepPie
     save(ParadoxPopoverContent(data: .sample, variant: .classicRight, feedbackManualAboveFooter: true), as: "popover-feedback-manual", in: dir)
     save(ParadoxPopoverContent(data: .sample, variant: .centredStack, feedbackManualAboveFooter: true), as: "popover-feedback-manual-centred", in: dir)
