@@ -656,6 +656,12 @@ struct SettingsView: View {
     }
 }
 
+/// Esc closes it, wherever the keyboard focus is.
+final class EscClosingWindow: NSWindow {
+    override func cancelOperation(_ sender: Any?) { close() }
+    override var canBecomeKey: Bool { true }
+}
+
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
 
@@ -668,8 +674,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
-        let hosting = NSHostingController(rootView: LiveSettingsView(monitor: monitor))
-        let window = NSWindow(contentViewController: hosting)
+        let hosting = NSHostingController(rootView: LiveSettingsView(monitor: monitor, onClose: { [weak self] in self?.window?.close() }))
+        let window = EscClosingWindow(contentViewController: hosting)
         // No title bar and no window buttons: the black page runs to the top
         // edge. It closes when it loses focus (see windowDidResignKey).
         window.title = "Usage Settings"

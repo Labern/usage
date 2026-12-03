@@ -331,8 +331,9 @@ struct ParadoxPopoverContent: View {
             }
 
             notices
-            if feedbackManualAboveFooter { FeedbackManualRow().padding(.top, 24) }
             rule.padding(.top, 24)
+            // Feedback and the Manual: under the rule, just above the branding.
+            if feedbackManualAboveFooter { FeedbackManualRow().padding(.top, 16) }
             // Centred keeps the cog and Quit at the bottom right.
             if [.classicFooter, .centredStack, .centredColumns].contains(variant) {
                 HStack(alignment: .center) {
@@ -395,14 +396,15 @@ struct ParadoxPopoverContent: View {
             if variant == .centredStack {
                 VStack(spacing: 0) {
                     sessionBlock(alignment: .center)
-                    weekBlock(alignment: .center).padding(.top, 18)
+                    // Model Usage off: no block and no gap, as if it were never there.
+                    if hasModelUsage { weekBlock(alignment: .center).padding(.top, 18) }
                 }
                 .padding(.top, 26)
             } else {
                 HStack(alignment: .top) {
                     sessionBlock(alignment: .leading)
                     Spacer(minLength: 16)
-                    weekBlock(alignment: .trailing)
+                    if hasModelUsage { weekBlock(alignment: .trailing) }
                 }
                 .padding(.top, 28)
             }
@@ -420,6 +422,8 @@ struct ParadoxPopoverContent: View {
             }
         }
     }
+
+    private var hasModelUsage: Bool { data.weekly != nil || data.top != nil }
 
     /// Weekly and Top Model as a small grid: labels share a left edge, the
     /// percentages a right edge, whatever the block's position.
@@ -562,7 +566,8 @@ struct ParadoxPopover: View {
             onQuit: { NSApplication.shared.terminate(nil) },
             onConnect: { monitor.openConnectWindow() },
             onMark: { NSWorkspace.shared.open(URL(string: "https://paradoxica.co.uk")!) },
-            onFeatures: { monitor.openFeatureReport() }
+            onFeatures: { monitor.openFeatureReport() },
+            feedbackManualAboveFooter: true
         )
     }
 }

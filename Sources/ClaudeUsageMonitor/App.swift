@@ -965,6 +965,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // `Usage --open-manual` / `--open-feedback`: open that window at launch (for testing resizing).
         if CommandLine.arguments.contains("--open-manual") { DispatchQueue.main.async { FeedbackManualWindows.shared.openManual() } }
+        if CommandLine.arguments.contains("--open-settings") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { sharedMonitor.openSettings() } }
         if CommandLine.arguments.contains("--open-feedback") { DispatchQueue.main.async { FeedbackManualWindows.shared.openFeedback() } }
         sharedMonitor.start()
 

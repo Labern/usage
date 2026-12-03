@@ -104,15 +104,38 @@ struct FootButton: View {
     }
 }
 
-/// Feedback and Manual, one row, equal parts: the foot of Settings.
+/// Feedback and Manual: two quiet links, a small icon and a word each, grey,
+/// white under the pointer. Same actions as Focus's foot buttons.
 struct FeedbackManualRow: View {
+    var size: CGFloat = 12
     var body: some View {
-        HStack(spacing: 6) {
-            FootButton(symbol: "bubble.left", title: "Feedback", enabled: true) { FeedbackManualWindows.shared.openFeedback() }
+        HStack(spacing: 20) {
+            QuietLink(symbol: "bubble.left", title: "Feedback", size: size) { FeedbackManualWindows.shared.openFeedback() }
                 .help("Report a bug, suggest an idea, or say what's working well")
-            FootButton(symbol: "book", title: "Manual", enabled: true) { FeedbackManualWindows.shared.openManual() }
+            QuietLink(symbol: "book", title: "Manual", size: size) { FeedbackManualWindows.shared.openManual() }
                 .help("How Usage works")
+            Spacer(minLength: 0)
         }
+    }
+}
+
+struct QuietLink: View {
+    let symbol: String, title: String
+    var size: CGFloat = 12
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: size - 1, weight: .regular))
+                Text(title).font(Brand.sans(size))
+            }
+            .foregroundStyle(hover ? Brand.ink : Brand.muted)
+            .frame(minHeight: 22)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { h in withAnimation(.easeOut(duration: 0.18)) { hover = h } }
     }
 }
 
@@ -226,22 +249,11 @@ struct ManualPage: View {
     enum Block { case heading(String), text(String), bullets([String]), link(String, URL) }
     /// A plain starting point; Labern writes the real text.
     static let blocks: [Block] = [
-        .heading("The wheel"),
-        .text("The wheel shows how much of your current session you have used. The number in the middle is the same figure."),
-        .heading("New session"),
-        .text("When your session resets, and how long until it does."),
-        .heading("Weekly and Top Model"),
-        .text("How much of your weekly allowance you have used, and how much of the allowance for the model you use most."),
-        .heading("Usage per turn"),
-        .text("Your last five turns in Claude Code: the model, when, and how much of your session each one used."),
-        .heading("Out of tokens"),
-        .text("When you run out, a bar at the bottom says so, and when you get more."),
+        .heading("The popover"),
+        .text("The wheel shows how much of your current session you have used. Beside it: when the next session starts, and how much of your weekly allowance you have used."),
+        .text("Below: your last five turns in Claude Code, and how much of the session each one used."),
         .heading("The menu bar"),
-        .text("The pie fills as your session is used. Choose what else the menu bar shows in Settings."),
-        .heading("Inside Claude"),
-        .text("⇧⌘N opens a new Claude window. Turn it off in Settings."),
-        .heading("Feedback"),
-        .text("If you have any ideas or feedback, please use the Feedback button."),
+        .text("The pie fills as your session is used. Choose what else it shows in Settings."),
         .heading("About"),
         .link("paradoxica.co.uk", URL(string: "https://paradoxica.co.uk")!),
         .text("Usage is made by ★★★★★ × PARADOX™."),

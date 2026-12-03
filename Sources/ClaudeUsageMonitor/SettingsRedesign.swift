@@ -15,7 +15,7 @@ struct BrandSegment<T: Hashable>: View {
     let options: [T]
     let label: (T) -> String
     @Binding var selection: T
-    var size: CGFloat = 12
+    var size: CGFloat = 14
     @Namespace private var ns
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -90,6 +90,7 @@ struct ParadoxSettingsView: View {
     var onChange: () -> Void = {}
     var onShortcutChange: (Bool) -> Void = { _ in }
     var onLoginChange: (Bool) -> Void = { _ in }
+    var onClose: () -> Void = {}
 
     private func bind<T>(_ keyPath: WritableKeyPath<AppSettings, T>, then: ((T) -> Void)? = nil) -> Binding<T> {
         Binding(
@@ -117,6 +118,20 @@ struct ParadoxSettingsView: View {
         )
     }
 
+    private var lookBinding: Binding<Look> {
+        Binding(
+            get: { Look(settings.layout) },
+            set: { look in
+                switch look {
+                case .legacy: settings.theme = .legacy; settings.layout = .full
+                case .minimalist: settings.theme = .paradox; settings.layout = .paradox
+                case .centred: settings.theme = .paradox; settings.layout = .paradoxCentred
+                }
+                onChange()
+            }
+        )
+    }
+
     private var minimalBinding: Binding<MinimalLayout> {
         Binding(
             get: { settings.layout == .paradoxCentred ? .centred : .full },
@@ -129,19 +144,16 @@ struct ParadoxSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Settings").font(Brand.title(26)).foregroundStyle(Brand.ink)
+            HStack(alignment: .center) {
+                Text("Settings").font(Brand.title(30)).foregroundStyle(Brand.ink)
+                Spacer()
+                CloseButton(action: onClose)
+            }
 
             section("Appearance") {
-                row("Style") {
-                    BrandSegment(options: AppStyle.allCases, label: { $0.label }, selection: styleBinding)
-                }
-                // Full | Centred only exists in the Minimalist style.
-                if AppStyle(settings.layout) == .minimalist {
-                    row("Layout") {
-                        BrandSegment(options: MinimalLayout.allCases, label: { $0.label }, selection: minimalBinding)
-                    }
-                    .transition(.opacity)
-                }
+                // One row of three looks, no label: Legacy · Minimalist · Centred.
+                BrandSegment(options: Look.allCases, label: { $0.label }, selection: lookBinding)
+                    .padding(.bottom, 4)
                 row("Size") { TextScaleSlider(scale: bind(\.textScale), compact: true) }
                 if AppStyle(settings.layout) == .minimalist {
                     row("Model Usage") {
@@ -207,7 +219,7 @@ struct ParadoxSettingsView: View {
             }
 
             // The very bottom: Feedback and the Manual, as in Focus.
-            FeedbackManualRow().padding(.top, 28)
+            FeedbackManualRow(size: 14).padding(.top, 28)
         }
         .padding(.horizontal, 28)
         .padding(.top, 22)
@@ -229,7 +241,7 @@ struct ParadoxSettingsView: View {
     private func section<Content: View>(_ title: String, isNew: Bool = false, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Text(title.uppercased()).font(Brand.sans(9.5)).tracking(1.4).foregroundStyle(Brand.muted)
+                Text(title.uppercased()).font(Brand.sans(10.5)).tracking(1.4).foregroundStyle(Brand.muted)
                 if isNew { newTag() }
             }
             content()
@@ -247,11 +259,11 @@ struct ParadoxSettingsView: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text(label).font(Brand.sans(13)).foregroundStyle(Brand.ink).strikethrough(cutting)
+                        Text(label).font(Brand.sans(15)).foregroundStyle(Brand.ink).strikethrough(cutting)
                         if isNew { newTag() }
                     }
                     if let detail {
-                        Text(detail).font(Brand.sans(11)).foregroundStyle(Brand.muted)
+                        Text(detail).font(Brand.sans(12.5)).foregroundStyle(Brand.muted)
                     }
                 }
                 Spacer(minLength: 12)
@@ -314,6 +326,7 @@ struct TextScaleSlider: View {
 /// The live Settings window's content: the redesign, wired to the monitor.
 struct LiveSettingsView: View {
     @ObservedObject var monitor: UsageMonitor
+    var onClose: () -> Void = {}
 
     var body: some View {
         ParadoxSettingsView(
@@ -328,8 +341,10 @@ struct LiveSettingsView: View {
             },
             onLoginChange: { on in
                 if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
-            }
+            },
+            onClose: onClose
         )
+        .onExitCommand(perform: onClose)                              // Esc closes it
     }
 }
 
@@ -420,5 +435,38 @@ struct MenuBarReplica: View {
         .background(Color(white: 0.06))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text("Menu bar preview: \(title)"))
+    }
+}
+
+/// A quiet ×: grey, white under the pointer, a 28 pt target. The same mark as
+/// Focus's feedback card.
+struct CloseButton: View {
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: 13, weight: .medium))
+                .foregroundStyle(hover ? Brand.ink : Brand.muted)
+                .frame(width: 28, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Close")
+        .accessibilityLabel(Text("Close"))
+        .onHover { h in withAnimation(.easeOut(duration: 0.18)) { hover = h } }
+    }
+}
+
+/// The three looks Settings offers, in one row.
+enum Look: CaseIterable, Hashable {
+    case legacy, minimalist, centred
+    init(_ layout: AppLayout) {
+        switch layout {
+        case .paradox: self = .minimalist
+        case .paradoxCentred: self = .centred
+        default: self = .legacy
+        }
+    }
+    var label: String {
+        switch self { case .legacy: "Legacy"; case .minimalist: "Minimalist"; case .centred: "Centred" }
     }
 }
