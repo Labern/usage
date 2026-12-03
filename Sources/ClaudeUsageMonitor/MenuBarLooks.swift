@@ -10,16 +10,16 @@ import UsageCore
 // disagree. `classic` is the original string-based look, unchanged.
 
 enum MenuBarLook: String, Codable, CaseIterable {
-    case classic, greyLabel, classicTwoTone, twoTone, compact, ringOnly
+    // In the order the Preset row shows them.
+    case classic, classicTwoTone, compact, twoTone, ringOnly
 
     var label: String {
         switch self {
         case .classic: "Original"
-        case .greyLabel: "Original · grey label"
-        case .classicTwoTone: "Original · two-tone"
+        case .classicTwoTone: "Two Tone"
         case .compact: "Compact"
-        case .twoTone: "Two-tone"
-        case .ringOnly: "Figure only"
+        case .twoTone: "Two Tone Alternate"
+        case .ringOnly: "Ultra Minimalist"
         }
     }
 }
@@ -64,7 +64,7 @@ struct MenuBarContent {
         var out: [MenuBarPiece] = []
         let lead = icon == .none ? "" : (look == .twoTone || look == .ringOnly ? " " : sep)   // Compact keeps Original's separators
         if !lead.isEmpty {
-            let plain = look == .greyLabel || look == .compact          // system font, white, like Original
+            let plain = look == .compact          // system font, white, like Original
             out.append(MenuBarPiece(text: lead, weight: plain ? .system : .regular, secondary: !plain))
         }
 
@@ -73,16 +73,11 @@ struct MenuBarContent {
             if i > 0 {
                 let between = sep
                 let grey = [.classicTwoTone, .twoTone].contains(look)
-                out.append(MenuBarPiece(text: between, weight: (look == .compact || look == .greyLabel) ? .system : .regular, secondary: grey))
+                out.append(MenuBarPiece(text: between, weight: look == .compact ? .system : .regular, secondary: grey))
             }
             let (label, value) = split(seg)
             let figure = isFigure(value) && label.isEmpty
             switch look {
-            case .greyLabel:
-                // Exactly Original (system font, same separators), with only the
-                // words "New session at" / "last turn" / "Out until" softly grey.
-                // The whole "New session at 4:29" (label and time) softly grey.
-                out.append(MenuBarPiece(text: seg, weight: .system, secondary: !label.isEmpty))
             case .classicTwoTone:
                 // The figure white; everything else (labels and their numbers) grey.
                 out.append(MenuBarPiece(text: seg, weight: figure ? .medium : .regular, secondary: !figure))

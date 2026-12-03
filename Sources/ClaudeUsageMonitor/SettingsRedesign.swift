@@ -168,6 +168,9 @@ struct ParadoxSettingsView: View {
         )
     }
 
+    /// The chosen separator, so each detail reads as the piece it adds to the menu bar.
+    private var sepGlyph: String { settings.separatorStyle.glyph }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // On the title's baseline: Feedback and Manual read as one line with "Settings".
@@ -216,24 +219,8 @@ struct ParadoxSettingsView: View {
                 MenuBarReplica(settings: settings, menuBarText: menuBarText, percent: percent)
                     .padding(.bottom, 6)
 
-                #if PERSONAL_BUILD
-                // TEMPORARY (personal builds only): try each menu bar look live. Remove once chosen.
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("DEBUG · MENU BAR LOOK").font(Brand.sans(9.5)).tracking(1.2).foregroundStyle(Brand.muted)
-                    LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
-                              alignment: .leading, spacing: 10) {
-                        ForEach(MenuBarLook.allCases, id: \.self) { look in
-                            DebugChoice(title: look.label, chosen: settings.menuBarLook == look) {
-                                settings.menuBarLook = look; onChange()
-                            }
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .overlay(Rectangle().strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3, 3])).foregroundStyle(Brand.hairlineInk))
-                .padding(.bottom, 6)
-                #endif
+                // Presets: a look plus sensible values for the options below.
+                row("Preset") { PresetPicker(selection: settings.menuBarLook) { look in settings.apply(preset: look); onChange() } }
 
                 // Top to bottom in the order they read left to right in the menu bar.
                 row("Icon") {
@@ -245,8 +232,8 @@ struct ParadoxSettingsView: View {
                     }
                 }
                 row("Percentage") { BrandSwitch(isOn: bind(\.showPercent), label: "Percentage") }
-                row("Last turn", detail: "+0.41%", cut: "Too small to read in the menu bar; the popover lists every turn.") { BrandSwitch(isOn: bind(\.showLastTurn), label: "Last turn") }
-                row("Next session", detail: "New session at 23:29") {
+                row("Last turn", detail: "\(sepGlyph) +0.41% last turn", cut: "Too small to read in the menu bar; the popover lists every turn.") { BrandSwitch(isOn: bind(\.showLastTurn), label: "Last turn") }
+                row("Next session", detail: "\(sepGlyph) New session at 23:29") {
                     BrandSwitch(isOn: bind(\.showNextSession), label: "Next session")
                 }
                 row("Separator", cut: "Four near-identical marks for a gap most people never notice. Keep ›.") {
@@ -580,5 +567,38 @@ struct DebugChoice: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// The menu bar presets, condensed: the names as quiet words in two short
+/// lines on the right, the chosen one white and underlined.
+struct PresetPicker: View {
+    let selection: MenuBarLook
+    let choose: (MenuBarLook) -> Void
+
+    var body: some View {
+        let all = MenuBarLook.allCases
+        VStack(alignment: .trailing, spacing: 8) {
+            line(Array(all.prefix(3)))
+            line(Array(all.dropFirst(3)))
+        }
+    }
+
+    private func line(_ looks: [MenuBarLook]) -> some View {
+        HStack(spacing: 14) {
+            ForEach(looks, id: \.self) { look in
+                let chosen = look == selection
+                Button { choose(look) } label: {
+                    VStack(spacing: 4) {
+                        Text(look.label).font(Brand.sans(13)).foregroundStyle(chosen ? Brand.ink : Brand.muted).fixedSize()
+                        Rectangle().fill(chosen ? Brand.ink : Color.clear).frame(height: 1)
+                    }
+                    .fixedSize()
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
     }
 }

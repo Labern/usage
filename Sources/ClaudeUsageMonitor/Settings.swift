@@ -111,6 +111,22 @@ struct AppSettings: Codable {
     var pieColour: PieColour = .modern
     /// How the menu bar item is drawn (temporary picker in Settings while choosing).
     var menuBarLook: MenuBarLook = .classic
+
+    /// A preset: the look, plus sensible values for the menu bar options under
+    /// it. Everything can still be changed one by one afterwards.
+    mutating func apply(preset look: MenuBarLook) {
+        menuBarLook = look
+        separatorStyle = .chevron
+        showLastTurn = false
+        switch look {
+        case .classic, .classicTwoTone, .twoTone:
+            showPieIcon = true; showPercent = true; showNextSession = true
+        case .compact:
+            showPieIcon = true; showPercent = true; showNextSession = true
+        case .ringOnly:
+            showPieIcon = true; showPercent = true; showNextSession = false
+        }
+    }
     var showPercent: Bool = true
     var showLastTurn: Bool = false
     var showNextSession: Bool = true
