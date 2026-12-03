@@ -533,14 +533,19 @@ struct ParadoxPopover: View {
     @ObservedObject var monitor: UsageMonitor
     var variant: ParadoxVariant = .classicRight
 
+    private var showModelUsage: Bool {
+        variant != .centredStack && variant != .centredColumns || monitor.settings.showModelUsage
+    }
+
     private var data: ParadoxPopoverData {
         let newest = monitor.recentTurns.first?.id
         return ParadoxPopoverData(
             percent: monitor.estimatedPercent,
             newSession: monitor.syncState.sessionResetsAt?.formatted(date: .omitted, time: .shortened),
             sessionIn: monitor.syncState.sessionResetsAt.map(durationUntil),
-            weekly: monitor.settings.showModelUsage ? monitor.syncState.weeklyPercent : nil,
-            top: monitor.settings.showModelUsage ? monitor.syncState.topModelPercent : nil,
+            // Model Usage can be hidden only in Centred; Standard always shows it.
+            weekly: showModelUsage ? monitor.syncState.weeklyPercent : nil,
+            top: showModelUsage ? monitor.syncState.topModelPercent : nil,
             turns: monitor.recentTurns.prefix(5).map { turn in
                 .init(
                     id: turn.id,

@@ -155,7 +155,7 @@ Width 420 pt, black ground, padding 28 sides, 26 top, 30 bottom.
   Rows 15 pt, details 12.5 pt, section labels 10.5 pt, choices 14 pt: Settings is read, so it sits a size
   above the popover.
 - Appearance: one row of three looks, no label: Legacy · Minimalist · Centred. Then Size, then Model Usage
-  On | Off (Minimalist and Centred only).
+  On | Off (Centred only; Standard always shows Weekly and Top Model).
 - Sections, each with a hairline above and an UPPERCASE 9.5 pt tracked label: Appearance, Menu bar, Claude,
   Startup (proposed: Alerts).
 - Every row: label (13, white) and optional detail beneath (11, grey) on the left; its control on the right

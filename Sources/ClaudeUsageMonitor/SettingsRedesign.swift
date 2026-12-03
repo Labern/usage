@@ -158,7 +158,7 @@ struct ParadoxSettingsView: View {
                         .transition(.opacity)
                 }
                 row("Size") { TextScaleSlider(scale: bind(\.textScale), compact: true) }
-                if AppStyle(settings.layout) == .minimalist {
+                if settings.layout == .paradoxCentred {      // Model Usage is a Centred-only choice
                     row("Model Usage") {
                         BrandSegment(options: [true, false], label: { $0 ? "On" : "Off" }, selection: bind(\.showModelUsage))
                     }
