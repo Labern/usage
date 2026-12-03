@@ -1062,7 +1062,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if PERSONAL_BUILD
         // `Usage --open-manual` / `--open-feedback`: open that window at launch (for testing resizing).
         #endif
-        if CommandLine.arguments.contains("--open-manual") { DispatchQueue.main.async { FeedbackManualWindows.shared.openManual() } }
+        if CommandLine.arguments.contains("--open-manual") { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { FeedbackManualWindows.shared.openManual() } }
         let launchedAt = Date()
         if CommandLine.arguments.contains("--cycle-looks") {      // test: change look and icon like rapid clicking
             var n = 0
@@ -1076,7 +1076,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if CommandLine.arguments.contains("--open-settings") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { sharedMonitor.openSettings() } }
-        if CommandLine.arguments.contains("--open-feedback") { DispatchQueue.main.async { FeedbackManualWindows.shared.openFeedback() } }
+        if CommandLine.arguments.contains("--open-feedback") { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { FeedbackManualWindows.shared.openFeedback() } }
         sharedMonitor.start()
 
         // Launch automatically at login from now on. Idempotent — registering

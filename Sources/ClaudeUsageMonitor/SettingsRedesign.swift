@@ -171,7 +171,8 @@ struct ParadoxSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center) {
+            // On the title's baseline: Feedback and Manual read as one line with "Settings".
+            HStack(alignment: .firstTextBaseline) {
                 Text("Settings").font(Brand.title(30)).foregroundStyle(Brand.ink)
                 Spacer()
                 // Feedback and Manual on the right, a clear gap before the ×.
@@ -183,6 +184,8 @@ struct ParadoxSettingsView: View {
                 }
                 .padding(.trailing, 22)
                 CloseButton(action: onClose)
+                    // The × has no text: centre it on the title's letters, not its baseline.
+                    .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + 8 }
             }
 
             section("Appearance") {
@@ -397,8 +400,22 @@ struct TextScaleSlider: View {
 struct LiveSettingsView: View {
     @ObservedObject var monitor: UsageMonitor
     var onClose: () -> Void = {}
+    /// The window scrolls the page when the screen is shorter than it; the
+    /// off-screen height measurement uses the bare page.
+    var scrolls = true
 
     var body: some View {
+        Group {
+            if scrolls { ScrollView(.vertical, showsIndicators: false) { page } } else { page }
+        }
+        .onExitCommand(perform: onClose)                              // Esc closes it
+        // The title bar is hidden: don't keep its height as empty space above the page.
+        .ignoresSafeArea(.container, edges: .top)
+        // Pinned to the top, so the page never re-centres while the window catches up.
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var page: some View {
         ParadoxSettingsView(
             settings: $monitor.settings,
             menuBarText: monitor.menuBarText,
@@ -416,11 +433,6 @@ struct LiveSettingsView: View {
             },
             onClose: onClose
         )
-        .onExitCommand(perform: onClose)                              // Esc closes it
-        // The title bar is hidden: don't keep its height as empty space above the page.
-        .ignoresSafeArea(.container, edges: .top)
-        // Pinned to the top, so the page never re-centres while the window catches up.
-        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 

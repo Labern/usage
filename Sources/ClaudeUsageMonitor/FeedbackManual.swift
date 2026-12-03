@@ -387,15 +387,21 @@ final class FeedbackManualWindows {
         return w
     }
 
-    /// Beside the window it was opened from (Settings): to its left, top
-    /// edges level; to its right if there's no room on the left.
+    /// To the left of Settings, top edges level, when there's room; otherwise
+    /// centred on the screen. Never under the popover or Settings: same raised
+    /// (floating) layer as them, so it always opens in front.
     private func place(_ w: NSWindow, beside anchor: NSWindow?) {
-        guard let anchor, let screen = (anchor.screen ?? NSScreen.main)?.visibleFrame else { w.center(); return }
-        let gap: CGFloat = 12
-        var x = anchor.frame.minX - gap - w.frame.width
-        if x < screen.minX { x = min(anchor.frame.maxX + gap, screen.maxX - w.frame.width) }
-        let top = min(anchor.frame.maxY, screen.maxY)
-        w.setFrameTopLeftPoint(NSPoint(x: x, y: max(top, screen.minY + w.frame.height)))
+        let settings = anchor ?? NSApp.windows.first { $0.isVisible && $0.title == "Usage Settings" }
+        w.level = .floating
+        guard let settings, let screen = (settings.screen ?? NSScreen.main)?.visibleFrame else { w.center(); return }
+        let gap: CGFloat = 16
+        let x = settings.frame.minX - gap - w.frame.width
+        if x >= screen.minX {
+            let top = min(settings.frame.maxY, screen.maxY)
+            w.setFrameTopLeftPoint(NSPoint(x: x, y: max(top, screen.minY + w.frame.height)))
+        } else {
+            w.setFrameOrigin(NSPoint(x: screen.midX - w.frame.width / 2, y: screen.midY - w.frame.height / 2))
+        }
     }
 
     func openFeedback() {

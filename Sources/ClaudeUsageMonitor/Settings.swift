@@ -756,13 +756,18 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     static func pageHeight(_ monitor: UsageMonitor) -> CGFloat {
         // A hosting view that is in no window has no title-bar inset, so its
         // fitting size is exactly the page. Layout only, no drawing: cheap.
-        let probe = NSHostingView(rootView: LiveSettingsView(monitor: monitor).environment(\.colorScheme, .dark))
+        let probe = NSHostingView(rootView: LiveSettingsView(monitor: monitor, scrolls: false).environment(\.colorScheme, .dark))
         probe.frame.size.width = 420
         return probe.fittingSize.height
     }
 
-    private func fit(height: CGFloat) {
-        guard let window, height > 0, abs(window.frame.height - height) > 0.5 else { return }
+    private func fit(height wanted: CGFloat) {
+        guard let window, wanted > 0 else { return }
+        // Never taller than the screen below the window's top: the page scrolls instead.
+        let visible = (window.screen ?? NSScreen.main)?.visibleFrame
+        let room = visible.map { min(window.frame.maxY, $0.maxY) - $0.minY - 8 } ?? wanted
+        let height = min(wanted, room)
+        guard abs(window.frame.height - height) > 0.5 else { return }
         var f = window.frame
         f.origin.y = f.maxY - height
         f.size.height = height
@@ -823,7 +828,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         // The page's own height, measured outside any window (a window adds its
         // hidden title bar's height to fittingSize, which left an empty band).
         let pageSize = MainActor.assumeIsolated {
-            ImageRenderer(content: LiveSettingsView(monitor: monitor).environment(\.colorScheme, .dark)).nsImage?.size
+            ImageRenderer(content: LiveSettingsView(monitor: monitor, scrolls: false).environment(\.colorScheme, .dark)).nsImage?.size
         }
         // The frame, not the content size: macOS adds the (hidden) title bar's
         // height to a content size, which left a 38 pt band at the foot.
@@ -831,6 +836,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window.setFrame(NSRect(origin: window.frame.origin, size: size), display: false)
         window.makeKeyAndOrderFront(nil)
         positionWindow(window, relativeTo: anchorFrame, side: side)
+        fit(height: size.height)                                       // clamp to the screen once placed
         self.window = window
         NSApp.activate(ignoringOtherApps: true)
     }
