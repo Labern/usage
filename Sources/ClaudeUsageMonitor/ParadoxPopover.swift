@@ -602,6 +602,9 @@ func renderParadoxMockups(to folder: String) {
     }
     Brand.controlsStyle = .original
     save(SettingsSample(), as: "settings-redesign", in: dir)
+    for style in ChoiceStyle.allCases { save(ChoiceStyleSample(style: style), as: "buttons-\(style.rawValue)", in: dir) }
+    for look in ToggleLook.allCases { save(ToggleLookSample(look: look), as: "toggles-\(look.rawValue)", in: dir) }
+    for style in MenuBarStyle.allCases { save(MenuBarStyleSample(style: style), as: "menubar-\(style.rawValue)", in: dir) }
     // The pie in each colour, as the menu bar draws it (not saved to settings).
     let keepPie = sharedMonitor.settings.pieColour
     for colour in PieColour.allCases {

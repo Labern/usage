@@ -675,6 +675,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             return
         }
         let hosting = NSHostingController(rootView: LiveSettingsView(monitor: monitor, onClose: { [weak self] in self?.window?.close() }))
+        hosting.sizingOptions = [.preferredContentSize]               // the window hugs the page: no empty band at the foot
         let window = EscClosingWindow(contentViewController: hosting)
         // No title bar and no window buttons: the black page runs to the top
         // edge. It closes when it loses focus (see windowDidResignKey).

@@ -282,7 +282,7 @@ struct ManualPage: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Manual").font(Site.font(26, .medium)).tracking(-0.5).foregroundColor(Site.head).id(Self.top)
                     PanelRule()
-                    Text("Usage shows how much of your Claude plan you have used.")
+                    Text("Usage shows how much of your current Claude session you have used, as a percentage.")
                         .font(Self.f(17)).foregroundColor(Site.low).lineSpacing(4).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 680, alignment: .leading)
                     Contents(titles: Self.sections) { t in withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(t, anchor: .top) } }
                     ForEach(Array(Self.blocks.enumerated()), id: \.offset) { _, b in block(b, proxy) }

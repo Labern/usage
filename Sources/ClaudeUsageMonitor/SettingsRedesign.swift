@@ -151,9 +151,12 @@ struct ParadoxSettingsView: View {
             }
 
             section("Appearance") {
-                // One row of three looks, no label: Legacy · Minimalist · Centred.
-                BrandSegment(options: Look.allCases, label: { $0.label }, selection: lookBinding)
-                    .padding(.bottom, 4)
+                // Legacy | Minimalist, and under it, only for Minimalist: Standard | Centred.
+                BrandSegment(options: AppStyle.allCases, label: { $0.label }, selection: styleBinding)
+                if AppStyle(settings.layout) == .minimalist {
+                    BrandSegment(options: MinimalLayout.allCases, label: { $0.label }, selection: minimalBinding, size: 13)
+                        .transition(.opacity)
+                }
                 row("Size") { TextScaleSlider(scale: bind(\.textScale), compact: true) }
                 if AppStyle(settings.layout) == .minimalist {
                     row("Model Usage") {
@@ -222,7 +225,7 @@ struct ParadoxSettingsView: View {
             FeedbackManualRow(size: 14).padding(.top, 28)
         }
         .padding(.horizontal, 28)
-        .padding(.top, 22)
+        .padding(.top, 20)
         .padding(.bottom, 30)
         .frame(width: 420)
         .background(Brand.ground)
@@ -345,6 +348,8 @@ struct LiveSettingsView: View {
             onClose: onClose
         )
         .onExitCommand(perform: onClose)                              // Esc closes it
+        // The title bar is hidden: don't keep its height as empty space above the page.
+        .ignoresSafeArea(.container, edges: .top)
     }
 }
 
@@ -364,7 +369,7 @@ enum AppStyle: CaseIterable, Hashable {
 /// The Minimalist style's two layouts.
 enum MinimalLayout: CaseIterable, Hashable {
     case full, centred
-    var label: String { self == .full ? "Full" : "Centred" }
+    var label: String { self == .full ? "Standard" : "Centred" }
 }
 
 /// A hairline track, white up to the value, a small white knob. Drag or

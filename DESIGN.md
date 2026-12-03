@@ -1,5 +1,9 @@
 # Usage — ★★★★★ × PARADOX design
 
+> **2026-12-03: Labern's design language.** "The design language of the minimalist centred version is
+> fucking incredible… this is my design language as it is right now." Minimalist · Centred is the reference
+> for his apps today (also noted in `~/.claude/DESIGN-PRINCIPLES.md`).
+
 How the Usage menu bar app looks and behaves in its current design. The values below are taken from the
 code (`Sources/ClaudeUsageMonitor/ParadoxPopover.swift`, `BrandControls.swift`, `ClaudeWatch.swift`,
 `SettingsRedesign.swift`). This file does not cover the old Legacy theme or the Full and Minimalist
