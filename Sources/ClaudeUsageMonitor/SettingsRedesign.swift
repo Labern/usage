@@ -158,6 +158,18 @@ struct ParadoxSettingsView: View {
                 MenuBarReplica(settings: settings, menuBarText: menuBarText, percent: percent)
                     .padding(.bottom, 6)
 
+                #if PERSONAL_BUILD
+                // TEMPORARY (personal builds only): try each menu bar look live. Remove once chosen.
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("DEBUG · MENU BAR LOOK").font(Brand.sans(9.5)).tracking(1.2).foregroundStyle(Brand.muted)
+                    BrandSegment(options: Array(MenuBarLook.allCases.prefix(3)), label: { $0.label }, selection: bind(\.menuBarLook), size: 13)
+                    BrandSegment(options: Array(MenuBarLook.allCases.suffix(3)), label: { $0.label }, selection: bind(\.menuBarLook), size: 13)
+                }
+                .padding(12)
+                .overlay(Rectangle().strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3, 3])).foregroundStyle(Brand.hairlineInk))
+                .padding(.bottom, 6)
+                #endif
+
                 // Top to bottom in the order they read left to right in the menu bar.
                 row("Pie icon") { BrandSwitch(isOn: bind(\.showPieIcon), label: "Pie icon") }
                 if settings.showPieIcon {
@@ -189,6 +201,7 @@ struct ParadoxSettingsView: View {
                 }
             }
 
+            #if PERSONAL_BUILD   // ⇧⌘N: personal builds only
             section("Claude") {
                 row("⇧⌘N opens a new window", detail: "Inside Claude") {
                     BrandSwitch(isOn: bind(\.newClaudeWindowShortcut, then: onShortcutChange), label: "New Claude window shortcut")
@@ -201,6 +214,8 @@ struct ParadoxSettingsView: View {
                     }
                 }
             }
+
+            #endif
 
             section("Startup") {
                 row("Open at login") {
@@ -325,9 +340,11 @@ struct LiveSettingsView: View {
             percent: monitor.estimatedPercent,
             onChange: { monitor.persistSettings() },
             onShortcutChange: { on in
+                #if PERSONAL_BUILD
                 ClaudeNewWindowShortcut.apply(enabled: on)
                 monitor.onNewClaudeWindowShortcutChanged?()
                 if on { ClaudeNewWindowShortcut.hasAccessibility(prompt: true) }
+                #endif
             },
             onLoginChange: { on in
                 if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
@@ -406,27 +423,30 @@ struct MenuBarReplica: View {
     let settings: AppSettings
     let menuBarText: String
     let percent: Double
+    var resetsAt: Date? = nil
 
     private var title: String {
         settings.showPieIcon ? menuBarSeparator(settings.separatorStyle) + menuBarText : menuBarText
     }
 
     var body: some View {
+        let content = MenuBarContent.make(look: settings.menuBarLook, settings: settings, percent: percent,
+                                          resetsAt: resetsAt ?? sharedMonitor.syncState.sessionResetsAt, classicTitle: title)
         HStack(spacing: 2) {
-            if settings.showPieIcon {
-                Image(nsImage: renderPieIconImage(percent: percent, trailingGap: 1))
+            if let img = content.image(percent: percent) { Image(nsImage: img) }
+            if settings.menuBarLook == .classic {
+                Text(title).font(Font(NSFont.menuBarFont(ofSize: 0))).foregroundStyle(Color(white: 0.92))
+            } else {
+                content.text.padding(.leading, 3)
             }
-            Text(title)
-                .font(Font(NSFont.menuBarFont(ofSize: 0)))
-                .foregroundStyle(Color(white: 0.92))
-                .lineLimit(1)
         }
+        .lineLimit(1)
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity)
         .frame(height: 24)
         .background(Color(white: 0.06))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text("Menu bar preview: \(title)"))
+        .accessibilityLabel(Text("Menu bar preview"))
     }
 }
 

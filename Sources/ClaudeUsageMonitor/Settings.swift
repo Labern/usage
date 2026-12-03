@@ -98,6 +98,8 @@ struct AppSettings: Codable {
     /// Minimalist layouts: show Weekly and Top Model beside or under the wheel.
     var showModelUsage: Bool = true
     var pieColour: PieColour = .modern
+    /// How the menu bar item is drawn (temporary picker in Settings while choosing).
+    var menuBarLook: MenuBarLook = .classic
     var showPercent: Bool = true
     var showLastTurn: Bool = false
     var showNextSession: Bool = true
@@ -134,11 +136,13 @@ struct AppSettings: Codable {
         textScale = try c.decodeIfPresent(Double.self, forKey: .textScale) ?? d.textScale
         showModelUsage = try c.decodeIfPresent(Bool.self, forKey: .showModelUsage) ?? d.showModelUsage
         pieColour = (try? c.decodeIfPresent(PieColour.self, forKey: .pieColour)) ?? d.pieColour
+        menuBarLook = (try? c.decodeIfPresent(MenuBarLook.self, forKey: .menuBarLook)) ?? d.menuBarLook
     }
 }
 
 // MARK: - ⇧⌘N in the Claude desktop app
 
+#if PERSONAL_BUILD   // ⇧⌘N exists only in personal builds; see build_app.sh
 /// Gives the Claude desktop app's own File → "New Session in New Window"
 /// command the shortcut ⇧⌘N (it ships with none), or takes it away again.
 ///
@@ -340,6 +344,7 @@ enum ClaudeNewWindowShortcut {
         (axValue(element, kAXChildrenAttribute) as? [AXUIElement]) ?? []
     }
 }
+#endif
 
 let settingsFileURL: URL = {
     let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -616,6 +621,7 @@ struct SettingsView: View {
 
                 Divider().background(Color.white.opacity(0.1))
 
+                #if PERSONAL_BUILD
                 VStack(alignment: .leading, spacing: 12) {
                     Text("CLAUDE").font(.system(size: 14, weight: .bold)).foregroundStyle(.white.opacity(0.5))
                     Toggle("⇧⌘N  →  New Claude window", isOn: Binding(
@@ -633,6 +639,7 @@ struct SettingsView: View {
                     .foregroundStyle(.white.opacity(0.9))
                 }
 
+                #endif
                 VStack(alignment: .leading, spacing: 12) {
                     Text("STARTUP").font(.system(size: 14, weight: .bold)).foregroundStyle(.white.opacity(0.5))
                     Toggle("Launch at login", isOn: Binding(

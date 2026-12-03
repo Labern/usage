@@ -263,8 +263,12 @@ final class UsageMonitor: ObservableObject {
         }
         if isConnected { refreshNow() }
 
+        #if PERSONAL_BUILD
+        // The phone dashboard server: personal builds only. It answers on the
+        // local network, so a published build must never start it.
         localServer.statusProvider = { [weak self] in self?.statusSnapshot() ?? [:] }
         localServer.start()
+        #endif
         insightsAnalyzer.refresh(weeklyPercent: syncState.weeklyPercent, sessionPercent: syncState.sessionPercent, sessionResetsAt: syncState.sessionResetsAt)
     }
 
@@ -912,6 +916,7 @@ struct MenuContentView: View {
                         .foregroundStyle(.white.opacity(0.5))
                 }
 
+                #if PERSONAL_BUILD
                 Toggle("⇧⌘N  →  New Claude window", isOn: Binding(
                     get: { monitor.settings.newClaudeWindowShortcut },
                     set: { newValue in
@@ -926,6 +931,7 @@ struct MenuContentView: View {
                 .toggleStyle(.checkbox)
                 .foregroundStyle(.white.opacity(0.75))
                 .help("Works while Claude is the front app. Needs Usage switched on in System Settings → Privacy & Security → Accessibility.")
+                #endif
                 }
 
                 Divider().background(Color.white.opacity(0.1))
@@ -963,7 +969,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotKeyHandlerRef: EventHandlerRef?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if PERSONAL_BUILD
         // `Usage --open-manual` / `--open-feedback`: open that window at launch (for testing resizing).
+        #endif
         if CommandLine.arguments.contains("--open-manual") { DispatchQueue.main.async { FeedbackManualWindows.shared.openManual() } }
         if CommandLine.arguments.contains("--open-settings") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { sharedMonitor.openSettings() } }
         if CommandLine.arguments.contains("--open-feedback") { DispatchQueue.main.async { FeedbackManualWindows.shared.openFeedback() } }
@@ -1033,11 +1041,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         registerToggleHotKey()
 
-        // ⇧⌘N for a new Claude window is the default — make sure Claude has
-        // it (or doesn't, if it's been switched off here).
+        #if PERSONAL_BUILD
+        // ⇧⌘N for a new Claude window: Labern's own Mac only, never in a
+        // published build (it drives another app through Accessibility and
+        // writes Claude's preferences, which the App Store sandbox forbids).
         ClaudeNewWindowShortcut.apply(enabled: sharedMonitor.settings.newClaudeWindowShortcut)
         sharedMonitor.onNewClaudeWindowShortcutChanged = { [weak self] in self?.syncNewClaudeWindowHotKey() }
         syncNewClaudeWindowHotKey()
+        #endif
         // No Accessibility prompt at launch: it reappeared on every relaunch
         // until granted. macOS asks once, when ⇧⌘N is first used or switched on.
     }
@@ -1065,11 +1076,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
                 let id = hotKeyID.id
                 DispatchQueue.main.async {
+                    #if PERSONAL_BUILD
                     if id == AppDelegate.newClaudeWindowHotKeyID {
                         ClaudeNewWindowShortcut.openNewWindow()
-                    } else {
-                        delegate.toggle()
+                        return
                     }
+                    #endif
+                    delegate.toggle()
                 }
                 return noErr
             },
@@ -1084,9 +1097,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    // MARK: ⇧⌘N → new Claude window
+    // MARK: ⇧⌘N → new Claude window (personal builds only)
 
     static let newClaudeWindowHotKeyID: UInt32 = 2
+    #if PERSONAL_BUILD
     private var hotKeyRefN: EventHotKeyRef?
     private var frontAppObserver: NSObjectProtocol?
 
@@ -1115,13 +1129,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hotKeyRefN = nil
         }
     }
+    #endif
 
     private func refresh() {
         guard let button = statusItem.button else { return }
-        let showIcon = sharedMonitor.settings.showPieIcon
+        let settings = sharedMonitor.settings
+        let showIcon = settings.showPieIcon
+        if settings.menuBarLook != .classic {
+            let content = MenuBarContent.make(look: settings.menuBarLook, settings: settings,
+                                              percent: sharedMonitor.estimatedPercent,
+                                              resetsAt: sharedMonitor.syncState.sessionResetsAt, classicTitle: "")
+            button.image = content.image(percent: sharedMonitor.estimatedPercent)
+            button.attributedTitle = content.attributedTitle
+            return
+        }
         button.image = showIcon ? renderPieIconImage(percent: sharedMonitor.estimatedPercent, trailingGap: 1) : nil
         button.title = showIcon
-            ? menuBarSeparator(sharedMonitor.settings.separatorStyle) + sharedMonitor.menuBarText
+            ? menuBarSeparator(settings.separatorStyle) + sharedMonitor.menuBarText
             : sharedMonitor.menuBarText
     }
 

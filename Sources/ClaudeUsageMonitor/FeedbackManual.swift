@@ -213,7 +213,7 @@ struct FeedbackCard: View {
                         Text("“The wheel stayed at 0% after I signed in.”").font(Site.font(19)).foregroundColor(Site.muted).padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false)
                     }
                 }
-                .frame(height: 130)
+                .frame(minHeight: 130, maxHeight: .infinity)              // grows with the window
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Site.bg))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Site.line, lineWidth: 1))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Site.hex(0x4A4A4A), lineWidth: 1))
@@ -229,9 +229,9 @@ struct FeedbackCard: View {
                 }
             }
         }
-        .padding(24).frame(width: 520)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Site.bg))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Site.ink.opacity(0.35), lineWidth: 1))
+        .padding(24)
+        .frame(minWidth: 520, maxWidth: .infinity, minHeight: 330, maxHeight: .infinity, alignment: .top)
+        .background(Site.bg)
     }
 }
 
@@ -388,11 +388,11 @@ final class FeedbackManualWindows {
 
     func openFeedback() {
         let model = FeedbackModel()
-        let card = NSHostingView(rootView: FeedbackCard(m: model).padding(.top, 12))
-        let size = card.fittingSize
-        let w = bare(card, size: size)
-        w.styleMask.remove(.resizable)                               // a fixed card: nothing to resize
-        w.setContentSize(size)
+        // Resizable like any window: the card fills it, the writing box grows.
+        let card = NSHostingView(rootView: AnyView(FeedbackCard(m: model).padding(.top, 12)))
+        let w = bare(card, size: NSSize(width: 560, height: 380))
+        w.contentMinSize = NSSize(width: 520, height: 340)
+        w.center()
         w.standardWindowButton(.closeButton)?.isHidden = true      // the card has its own ×
         model.close = { [weak w] in w?.close() }
         feedbackWindow = w

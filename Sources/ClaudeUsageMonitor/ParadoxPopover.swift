@@ -643,7 +643,10 @@ func renderParadoxMockups(to folder: String) {
     for option in AppearanceOption.allCases {
         save(AppearanceOptionSample(option: option), as: "appearance-\(option.rawValue)", in: dir)
     }
-    save(FeedbackCard(m: FeedbackModel()).padding(20), as: "feedback", in: dir)
+    save(FeedbackCard(m: FeedbackModel()).padding(.top, 12).frame(width: 560, height: 380), as: "feedback", in: dir)
+    save(FeedbackCard(m: FeedbackModel()).padding(.top, 12).frame(width: 520, height: 340), as: "feedback-min", in: dir)
+    save(FeedbackCard(m: FeedbackModel()).padding(.top, 12).frame(width: 900, height: 620), as: "feedback-large", in: dir)
+    save(ManualPage(scrolls: false).frame(width: 420), as: "manual-narrow", in: dir)
     save(ManualPage(scrolls: false).frame(width: 760), as: "manual", in: dir)
     save(SettingsSample(proposal: .add), as: "settings-add", in: dir)
     save(SettingsSample(proposal: .remove), as: "settings-remove", in: dir)

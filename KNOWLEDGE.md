@@ -186,3 +186,21 @@ popover show/close (`NSApp.activate(ignoringOtherApps: true)` on show).
 - **Must relaunch to pick up changes:** `pkill -f "Usage.app"; sleep 1; open /Applications/Usage.app`.
 - Run as the **`.app` bundle**, never the raw binary (WKWebView cookie storage is keyed
   to the bundle id).
+
+## Personal vs production builds (2026-12-03)
+
+- `./build_app.sh` = **personal** (development) build, compiled with `-DPERSONAL_BUILD`, installed to /Applications.
+  Only this build has: ⇧⌘N new Claude window (Accessibility + writing Claude's preferences — forbidden in the
+  App Store sandbox), the phone-dashboard server on port 8731 (answers the LAN; its debug routes now answer
+  only 127.0.0.1), the `--open-manual/--open-feedback/--open-settings` test switches, and the temporary
+  DEBUG · MENU BAR LOOK picker in Settings. Labern: ⇧⌘N must never be removed, and never be in a published build.
+- `./build_app.sh --production` = what customers get: none of the above is compiled in (verified with
+  `strings` — no "New Session in New Window", no "claudefordesktop"). Signed into `dist/Usage.app`, not
+  installed. Ship with `mac-release dist/Usage.app --out dist`.
+- Network calls in production: claude.ai usage (the user's own session), Feedback (only when the user sends
+  it), Sentinel (a breakage key + app/OS version to paradoxica.co.uk — no usage data). Declare both in the
+  privacy policy / App Store labels.
+- App Store precedent (checked 2026-12-03): at least seven Claude usage trackers are on the Mac App Store
+  (e.g. ClaUse Bar, TokenWatch, Usage for Claude + ChatGPT); several sandboxed; the ones with Claude in the
+  name carry "not affiliated with Anthropic". Signing in to claude.ai in a web view is still a grey area under
+  Anthropic's Consumer Terms (automated access).

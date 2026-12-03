@@ -1,8 +1,25 @@
 #!/bin/bash
+# Two kinds of build — the "environments":
+#   ./build_app.sh               PERSONAL (development): Labern's own Mac. Compiled with
+#                                PERSONAL_BUILD, so it has the personal-only features
+#                                (⇧⌘N new Claude window, the phone dashboard server, test
+#                                switches, debug pickers). Installed into /Applications.
+#   ./build_app.sh --production  PRODUCTION: what customers get (DMG / App Store). Built
+#                                WITHOUT PERSONAL_BUILD, so those features are not in the
+#                                binary at all. Signed into dist/Usage.app; NOT installed
+#                                over your own copy. Ship it with: mac-release dist/Usage.app
 set -euo pipefail
 cd "$(dirname "$0")"
 
-swift build -c release
+MODE="personal"
+[ "${1:-}" = "--production" ] && MODE="production"
+
+if [ "$MODE" = "personal" ]; then
+  swift build -c release -Xswiftc -DPERSONAL_BUILD
+else
+  swift build -c release
+fi
+echo "› $MODE build"
 
 # Assemble the bundle outside the Desktop: iCloud's file provider keeps adding
 # Finder attributes to anything in a synced folder, and codesign refuses a
@@ -78,6 +95,14 @@ else
 fi
 
 echo "Built $APP"
+
+if [ "$MODE" = "production" ]; then
+  mkdir -p dist
+  rm -rf dist/Usage.app
+  ditto "$APP" dist/Usage.app
+  echo "Production build: dist/Usage.app (not installed). Release it with: mac-release dist/Usage.app --out dist"
+  exit 0
+fi
 
 # Install into /Applications (falls back to ~/Applications) so Spotlight
 # indexes it under the name "Usage" and it can be launched from there.
