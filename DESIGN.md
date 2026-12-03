@@ -202,3 +202,19 @@ Width 420 pt, black ground, padding 28 sides, 26 top, 30 bottom.
 - A verbose, outlined out-of-usage card with weekly and model lines; a full white card.
 - Grey backgrounds, shadows, rounded cards.
 - "A ★★★★★ × PARADOX app" / "Made by" wording.
+
+## Presets drive every menu bar option (2026-12-03)
+"If you try the presets, all of the things below it need to modify it." A preset
+is a complete menu bar: the look, plus icon, pie colour, percentage, last turn,
+next session and separator (`MenuBarLook.preset`). No two presets set the same
+values. Change any option afterwards and the picker shows **Custom** in the sixth
+cell (`AppSettings.activePreset == nil`). Every look shows exactly what the options
+turn on. Ultra Minimalist no longer hides segments.
+
+| Preset | Icon | Pie colour | % | Next session | Separator |
+|---|---|---|---|---|---|
+| Original | Pie | Legacy | On | On | › |
+| Two Tone | Pie | Gradient | On | On | › |
+| Compact | Pie | Solid | On | On | ∙ |
+| Two Tone Alternate | Ring | – | On | On | › |
+| Ultra Minimalist | Ring | – | On | Off | › |

@@ -220,7 +220,7 @@ struct ParadoxSettingsView: View {
                     .padding(.bottom, 6)
 
                 // Presets: a look plus sensible values for the options below.
-                PresetPicker(selection: settings.menuBarLook) { look in settings.apply(preset: look); onChange() }
+                PresetPicker(selection: settings.activePreset) { look in settings.apply(preset: look); onChange() }
                     .padding(.bottom, 4)
 
                 // Top to bottom in the order they read left to right in the menu bar.
@@ -330,21 +330,29 @@ struct ParadoxSettingsView: View {
 /// The redesign with sample settings, for the mock-ups.
 struct SettingsSample: View {
     var proposal: SettingsProposal = .none
-    @State private var settings: AppSettings = {
+    @State private var settings: AppSettings
+
+    init(proposal: SettingsProposal = .none, preset: MenuBarLook? = nil, tweak: ((inout AppSettings) -> Void)? = nil) {
+        self.proposal = proposal
         var s = AppSettings()
-        s.theme = .paradox
-        s.layout = .paradox
-        s.showPercent = true
-        s.showLastTurn = false
-        s.showNextSession = true
-        s.showPieIcon = true
-        s.separatorStyle = .chevron
-        s.launchAtLogin = true
-        return s
-    }()
+        s.theme = .paradox; s.layout = .paradox; s.launchAtLogin = true
+        s.apply(preset: preset ?? .classic)
+        tweak?(&s)
+        _settings = State(initialValue: s)
+    }
+
+    /// The same text the menu bar builds, from these settings (sample figures).
+    private var sampleText: String {
+        var parts: [String] = []
+        if settings.showPercent { parts.append("91%") }
+        if settings.showLastTurn { parts.append("+0.41% last turn") }
+        if settings.showNextSession { parts.append("New session at 23:29") }
+        if parts.isEmpty && !settings.showPieIcon { parts.append("91%") }
+        return parts.joined(separator: menuBarSeparator(settings.separatorStyle))
+    }
 
     var body: some View {
-        ParadoxSettingsView(settings: $settings, proposal: proposal, menuBarText: "91%  ›  New session at 23:29", percent: 91)
+        ParadoxSettingsView(settings: $settings, proposal: proposal, menuBarText: sampleText, percent: 91)
     }
 }
 
@@ -581,7 +589,8 @@ struct DebugChoice: View {
 /// like the old debug picker (without its box). Choosing one sets the look
 /// and sensible values for the options below.
 struct PresetPicker: View {
-    let selection: MenuBarLook
+    /// nil = Custom: an option below was changed after choosing a preset.
+    let selection: MenuBarLook?
     let choose: (MenuBarLook) -> Void
 
     var body: some View {
@@ -593,6 +602,13 @@ struct PresetPicker: View {
                 ForEach(MenuBarLook.allCases, id: \.self) { look in
                     DebugChoice(title: look.label, chosen: look == selection) { choose(look) }
                         .accessibilityAddTraits(look == selection ? .isSelected : [])
+                }
+                // The sixth cell: shown once you've changed an option by hand.
+                if selection == nil {
+                    DebugChoice(title: "Custom", chosen: true) {}
+                        .allowsHitTesting(false)
+                        .help("You've changed an option below. Choose a preset to start again from it.")
+                        .accessibilityAddTraits(.isSelected)
                 }
             }
         }

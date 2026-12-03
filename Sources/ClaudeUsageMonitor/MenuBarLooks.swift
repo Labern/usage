@@ -24,6 +24,29 @@ enum MenuBarLook: String, Codable, CaseIterable {
     }
 }
 
+/// What a preset sets. Every preset differs from the others in what you can
+/// see in Settings, not only in the type.
+struct MenuBarPreset: Equatable {
+    var icon: MenuIcon
+    var pieColour: PieColour = .modern
+    var percent = true
+    var nextSession = true
+    var lastTurn = false
+    var separator: SeparatorStyle = .chevron
+}
+
+extension MenuBarLook {
+    var preset: MenuBarPreset {
+        switch self {
+        case .classic:        return MenuBarPreset(icon: .pie, pieColour: .legacy)        // the app as it first was
+        case .classicTwoTone: return MenuBarPreset(icon: .pie, pieColour: .gradient)
+        case .compact:        return MenuBarPreset(icon: .pie, pieColour: .modern, separator: .dot)
+        case .twoTone:        return MenuBarPreset(icon: .ring)
+        case .ringOnly:       return MenuBarPreset(icon: .ring, nextSession: false)       // the ring and the figure
+        }
+    }
+}
+
 struct MenuBarPiece {
     enum Weight { case system, regular, medium }
     let text: String
@@ -68,8 +91,8 @@ struct MenuBarContent {
             out.append(MenuBarPiece(text: lead, weight: plain ? .system : .regular, secondary: !plain))
         }
 
-        let segs = look == .ringOnly ? segments.filter(isFigure) : segments
-        for (i, seg) in segs.enumerated() {
+        // Every look shows exactly what the options below the presets turn on.
+        for (i, seg) in segments.enumerated() {
             if i > 0 {
                 let between = sep
                 let grey = [.classicTwoTone, .twoTone].contains(look)

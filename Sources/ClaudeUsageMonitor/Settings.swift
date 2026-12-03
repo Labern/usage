@@ -114,20 +114,28 @@ struct AppSettings: Codable {
     /// How the menu bar item is drawn (temporary picker in Settings while choosing).
     var menuBarLook: MenuBarLook = .classic
 
-    /// A preset: the look, plus sensible values for the menu bar options under
-    /// it. Everything can still be changed one by one afterwards.
+    /// A preset is a complete menu bar: the look plus a value for every option
+    /// under it, so choosing one visibly sets each control. Changing any option
+    /// afterwards makes it Custom (see `activePreset`). Labern, 2026-12-03: "If
+    /// you try the presets, all of the things below it need to modify it."
     mutating func apply(preset look: MenuBarLook) {
+        let p = look.preset
         menuBarLook = look
-        separatorStyle = .chevron
-        showLastTurn = false
-        switch look {
-        case .classic, .classicTwoTone, .twoTone:
-            showPieIcon = true; showPercent = true; showNextSession = true
-        case .compact:
-            showPieIcon = true; showPercent = true; showNextSession = true
-        case .ringOnly:
-            showPieIcon = true; showPercent = true; showNextSession = false
-        }
+        menuIcon = p.icon
+        if p.icon == .pie { pieColour = p.pieColour }
+        showPercent = p.percent
+        showNextSession = p.nextSession
+        showLastTurn = p.lastTurn
+        separatorStyle = p.separator
+    }
+
+    /// The preset these settings match exactly, or nil when they've been changed by hand (Custom).
+    var activePreset: MenuBarLook? {
+        let p = menuBarLook.preset
+        let same = menuIcon == p.icon && (p.icon != .pie || pieColour == p.pieColour)
+            && showPercent == p.percent && showNextSession == p.nextSession
+            && showLastTurn == p.lastTurn && separatorStyle == p.separator
+        return same ? menuBarLook : nil
     }
     var showPercent: Bool = true
     var showLastTurn: Bool = false

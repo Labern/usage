@@ -716,6 +716,10 @@ func renderParadoxMockups(to folder: String) {
     save(FeedbackCard(m: FeedbackModel()).padding(.top, 12).frame(width: 900, height: 620), as: "feedback-large", in: dir)
     save(ManualPage(scrolls: false).frame(width: 420), as: "manual-narrow", in: dir)
     save(ManualPage(scrolls: false).frame(width: 760), as: "manual", in: dir)
+    for look in MenuBarLook.allCases {
+        save(SettingsSample(preset: look), as: "settings-preset-\(look.rawValue)", in: dir)
+    }
+    save(SettingsSample(preset: .ringOnly) { $0.showNextSession = true }, as: "settings-preset-custom", in: dir)
     save(SettingsSample(proposal: .add), as: "settings-add", in: dir)
     save(SettingsSample(proposal: .remove), as: "settings-remove", in: dir)
     save(ScaledToFit(scale: 1.3) { ParadoxPopoverContent(data: .sample, variant: .classicRight) }, as: "size-130", in: dir)
