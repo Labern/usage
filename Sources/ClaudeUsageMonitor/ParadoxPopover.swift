@@ -587,9 +587,8 @@ struct ParadoxPopover: View {
             onSettings: { monitor.openSettings() },
             onQuit: { NSApplication.shared.terminate(nil) },
             onConnect: { monitor.openConnectWindow() },
-            onMark: { NSWorkspace.shared.open(URL(string: "https://paradoxica.co.uk")!) },
-
-            feedbackManualAboveFooter: true
+            onMark: { NSWorkspace.shared.open(URL(string: "https://paradoxica.co.uk")!) }
+            // Feedback and Manual live in Settings, beside its title.
         )
     }
 }

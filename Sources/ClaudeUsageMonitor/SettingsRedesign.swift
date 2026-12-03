@@ -174,6 +174,14 @@ struct ParadoxSettingsView: View {
             HStack(alignment: .center) {
                 Text("Settings").font(Brand.title(30)).foregroundStyle(Brand.ink)
                 Spacer()
+                // Feedback and Manual on the right, a clear gap before the ×.
+                HStack(spacing: 18) {
+                    QuietLink(symbol: "bubble.left", title: "Feedback", size: 13) { FeedbackManualWindows.shared.openFeedback() }
+                        .help("Report a bug, suggest an idea, or say what's working well")
+                    QuietLink(symbol: "book", title: "Manual", size: 13) { FeedbackManualWindows.shared.openManual() }
+                        .help("How Usage works")
+                }
+                .padding(.trailing, 22)
                 CloseButton(action: onClose)
             }
 
@@ -281,7 +289,7 @@ struct ParadoxSettingsView: View {
             }
 
             // The very bottom: Feedback and the Manual, as in Focus.
-            FeedbackManualButtons().padding(.top, 28)
+            Color.clear.frame(height: 4)
         }
         .padding(.horizontal, 28)
         .padding(.top, 22)                       // the same top margin as "Usage" in the popover
