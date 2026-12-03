@@ -82,9 +82,8 @@ struct MenuBarContent {
             case .greyLabel:
                 // Exactly Original (system font, same separators), with only the
                 // words "New session at" / "last turn" / "Out until" softly grey.
-                if label.hasPrefix(" ") { out += [MenuBarPiece(text: value, weight: .system), MenuBarPiece(text: label, weight: .system, secondary: true)] }
-                else if !label.isEmpty { out += [MenuBarPiece(text: label, weight: .system, secondary: true), MenuBarPiece(text: value, weight: .system)] }
-                else { out.append(MenuBarPiece(text: seg, weight: .system)) }
+                // The whole "New session at 4:29" (label and time) softly grey.
+                out.append(MenuBarPiece(text: seg, weight: .system, secondary: !label.isEmpty))
             case .classicFont:
                 out.append(MenuBarPiece(text: seg))
             case .classicMedium:

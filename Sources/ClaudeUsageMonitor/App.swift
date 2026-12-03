@@ -253,8 +253,14 @@ final class UsageMonitor: ObservableObject {
     func start() {
         guard !hasStarted else { return }
         hasStarted = true
+        // Event-driven: macOS wakes us when a transcript changes (FSEvents), so
+        // with Claude idle Usage does no work at all. The first scan resumes from
+        // the read positions saved last time; a slow safety-net scan catches
+        // anything an event missed.
+        scanQueue.async { self.loadOffsets() }
         scheduleScan()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        startWatching()
+        timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
             self?.scheduleScan()
         }
         // Safety-net background re-check even if no turns happen for a while.
@@ -420,6 +426,86 @@ final class UsageMonitor: ObservableObject {
         statusMessage = "Auto-synced from your account."
     }
 
+    // MARK: Watching transcripts without polling
+
+    private var eventStream: FSEventStreamRef?
+    private var pendingPaths: Set<String> = []     // main thread
+    private var pendingFull = false                 // main thread
+    private var seedTurns = false                   // scan queue: first scan after resuming
+    private var lastOffsetSave = Date.distantPast   // scan queue
+    private var scanTurnCount = 0                   // scan queue: the count that gets saved
+
+    private func startWatching() {
+        var ctx = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
+                                       retain: nil, release: nil, copyDescription: nil)
+        let callback: FSEventStreamCallback = { _, info, _, paths, _, _ in
+            guard let info else { return }
+            let me = Unmanaged<UsageMonitor>.fromOpaque(info).takeUnretainedValue()
+            let changed = (unsafeBitCast(paths, to: NSArray.self) as? [String] ?? []).filter { $0.hasSuffix(".jsonl") }
+            if !changed.isEmpty { me.scheduleScan(paths: changed) }
+        }
+        let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes)
+        guard let stream = FSEventStreamCreate(nil, callback, &ctx, [projectsDir.path] as CFArray,
+                                               FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.5, flags) else { return }
+        FSEventStreamSetDispatchQueue(stream, .main)
+        FSEventStreamStart(stream)
+        eventStream = stream
+    }
+
+    private static let offsetsURL: URL = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ClaudeUsageMonitor", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("scan-offsets.json")
+    }()
+
+    private struct SavedOffsets: Codable { var offsets: [String: UInt64]; var turnCount: Int }
+
+    /// Scan queue. Resume where the last run stopped reading, so a launch reads
+    /// only what's new instead of the whole history.
+    private func loadOffsets() {
+        guard let data = try? Data(contentsOf: Self.offsetsURL),
+              let saved = try? JSONDecoder().decode(SavedOffsets.self, from: data) else { return }
+        fileOffsets = saved.offsets
+        scanTurnCount = saved.turnCount
+        seedTurns = true
+        DispatchQueue.main.async { self.turnCount = saved.turnCount }
+    }
+
+    /// Scan queue.
+    func saveOffsets(force: Bool = false) {
+        guard force || Date().timeIntervalSince(lastOffsetSave) > 20 else { return }
+        lastOffsetSave = Date()
+        if let data = try? JSONEncoder().encode(SavedOffsets(offsets: fileOffsets, turnCount: scanTurnCount)) {
+            try? data.write(to: Self.offsetsURL, options: .atomic)
+        }
+    }
+
+    /// Called at quit so the next launch resumes exactly.
+    func saveOffsetsNow() {
+        scanQueue.sync { saveOffsets(force: true) }
+    }
+
+    /// Scan queue. After resuming, fill the recent-turns list from the end of
+    /// the newest transcripts, without counting those turns again.
+    private func seedRecentTurns(from files: [URL]) {
+        let newest = files.sorted {
+            ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) >
+            ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
+        }.prefix(6)
+        for url in newest {
+            guard let h = try? FileHandle(forReadingFrom: url) else { continue }
+            defer { try? h.close() }
+            let end = (try? h.seekToEnd()) ?? 0
+            let start = end > 400_000 ? end - 400_000 : 0
+            try? h.seek(toOffset: start)
+            guard let text = String(data: h.readDataToEndOfFile(), encoding: .utf8) else { continue }
+            for line in text.split(separator: "\n").dropFirst(start > 0 ? 1 : 0) {
+                processLine(String(line), sessionPath: url.path, seeding: true)
+            }
+        }
+    }
+
     private func allTranscriptFiles() -> [URL] {
         guard let enumerator = FileManager.default.enumerator(
             at: projectsDir, includingPropertiesForKeys: nil
@@ -431,18 +517,30 @@ final class UsageMonitor: ObservableObject {
     /// (the launch full-history read can take a while), the tick is skipped
     /// rather than queued up — fileOffsets make the next one resume exactly
     /// where the last left off.
-    private func scheduleScan() {
+    /// Main thread. `paths`: just these files (an FSEvents wake-up); nil: list
+    /// and read everything (launch, safety net). Requests that arrive while a
+    /// scan runs are merged and run straight after, never dropped.
+    private func scheduleScan(paths: [String]? = nil) {
+        if let paths { pendingPaths.formUnion(paths) } else { pendingFull = true }
         guard !scanInFlight else { return }
+        let full = pendingFull, only = pendingPaths
+        pendingFull = false; pendingPaths = []
         scanInFlight = true
         scanQueue.async { [weak self] in
             guard let self = self else { return }
-            self.scanAndPoll()
-            DispatchQueue.main.async { self.scanInFlight = false }
+            if full { self.scanAndPoll() } else { for p in only { self.tail(URL(fileURLWithPath: p)) }; self.saveOffsets() }
+            DispatchQueue.main.async {
+                self.scanInFlight = false
+                if self.pendingFull || !self.pendingPaths.isEmpty { self.scheduleScan(paths: []) }
+            }
         }
     }
 
     private func scanAndPoll() {
-        for url in allTranscriptFiles() { tail(url) }
+        let files = allTranscriptFiles()
+        if seedTurns { seedTurns = false; seedRecentTurns(from: files) }
+        for url in files { tail(url) }
+        saveOffsets()
         featureWatcher.scanFinished()
         let findings = featureWatcher.findings
         DispatchQueue.main.async { if self.claudeFeatures != findings { self.claudeFeatures = findings } }
@@ -468,8 +566,8 @@ final class UsageMonitor: ObservableObject {
         }
     }
 
-    private func processLine(_ line: String, sessionPath: String) {
-        featureWatcher.observe(line)
+    private func processLine(_ line: String, sessionPath: String, seeding: Bool = false) {
+        if !seeding { featureWatcher.observe(line) }
         if let event = parseLimitEvent(fromLine: line, sessionPath: sessionPath) {
             DispatchQueue.main.async {
                 if self.limitEvent == nil || event.timestamp >= self.limitEvent!.timestamp { self.limitEvent = event }
@@ -479,13 +577,16 @@ final class UsageMonitor: ObservableObject {
 
         guard !seenMessageIDs.contains(turn.id) else { return }
         seenMessageIDs.insert(turn.id)
+        if !seeding { scanTurnCount += 1 }
 
         DispatchQueue.main.async {
-            self.turnCount += 1
+            if !seeding {   // seeded turns were already counted by an earlier run
+                self.turnCount += 1
+                self.syncState.accumulatedWeightedCost += turn.weightedCost
+            }
             self.recentTurns.append(turn)
             self.recentTurns.sort { $0.timestamp > $1.timestamp }
             if self.recentTurns.count > 10 { self.recentTurns = Array(self.recentTurns.prefix(10)) }
-            self.syncState.accumulatedWeightedCost += turn.weightedCost
 
             // Only update lastTurn and per-turn impact when this is the chronologically newest turn.
             if self.lastTurn == nil || turn.timestamp >= self.lastTurn!.timestamp {
@@ -494,7 +595,7 @@ final class UsageMonitor: ObservableObject {
                     self.lastTurnPercentImpact = turn.weightedCost * factor
                 }
             }
-            self.fetchAfterTurn()
+            if !seeding { self.fetchAfterTurn() }
         }
     }
 }
@@ -967,6 +1068,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var outsideClickMonitor: Any?
     private var hotKeyRefE: EventHotKeyRef?
     private var hotKeyHandlerRef: EventHandlerRef?
+
+    func applicationWillTerminate(_ notification: Notification) {
+        sharedMonitor.saveOffsetsNow()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if PERSONAL_BUILD

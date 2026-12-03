@@ -188,6 +188,11 @@ struct ParadoxSettingsView: View {
                     }
                 }
                 row("Size") { TextScaleSlider(scale: bind(\.textScale), compact: true) }
+                if AppStyle(settings.layout) == .minimalist {   // both Minimalist layouts
+                    row("Predicted burn") {
+                        BrandSegment(options: [true, false], label: { $0 ? "Show" : "Hide" }, selection: bind(\.showBurn))
+                    }
+                }
                 if settings.layout == .paradoxCentred {      // Model Usage is a Centred-only choice
                     row("Model Usage") {
                         BrandSegment(options: [true, false], label: { $0 ? "Show" : "Hide" }, selection: bind(\.showModelUsage))

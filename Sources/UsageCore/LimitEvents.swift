@@ -69,7 +69,7 @@ public func limitTypeName(_ raw: String?) -> String {
 
 public func featureSignatures(fromLine line: String) -> [String] {
     // Huge lines are request blobs: take only their type, without parsing.
-    if line.utf8.count > 20_000 {
+    if line.utf8.count > 4_000 {
         let head = String(line.prefix(400))
         if let r = head.range(of: #""type"\s*:\s*"([^"]+)""#, options: .regularExpression) {
             let match = head[r]

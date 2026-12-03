@@ -105,6 +105,9 @@ struct ParadoxPopoverData {
     var limit: LimitNoticeData? = nil
     /// Unseen things new in Claude Code.
     var newFeatures = 0
+    /// Predicted usage burn: when the session runs out, and how long until then.
+    var burnAt: String? = nil
+    var burnIn: String? = nil
 
     static let sample = ParadoxPopoverData(
         percent: 91,
@@ -119,7 +122,9 @@ struct ParadoxPopoverData {
             .init(id: "4", model: "Fable 5.2", ago: "14 min ago", impact: "+0.67%"),
             .init(id: "5", model: "Haiku 5.5", ago: "21 min ago", impact: "<0.01%"),
         ],
-        connectTitle: nil
+        connectTitle: nil,
+        burnAt: "21:40",
+        burnIn: "2h 11m"
     )
 }
 
@@ -287,6 +292,9 @@ struct ParadoxPopoverContent: View {
                         if let until = data.sessionIn {
                             fact("In", until).padding(.top, 5)
                         }
+                        if let burnAt = data.burnAt {
+                            fact("Runs out", burnAt).padding(.top, 12)
+                        }
                     }
                     if let weekly = data.weekly {
                         fact("Weekly", String(format: "%.0f%%", weekly)).padding(.top, 20)
@@ -419,6 +427,7 @@ struct ParadoxPopoverContent: View {
                 Text("New session").font(Brand.sans(13)).foregroundStyle(Brand.muted)
                 Text(time).font(Brand.sans(22)).monospacedDigit().foregroundStyle(Brand.ink)
                 if let until = data.sessionIn { fact("In", until) }
+                if let burnAt = data.burnAt { fact("Runs out", burnAt).padding(.top, 7) }
             }
         }
     }
@@ -539,6 +548,10 @@ struct ParadoxPopover: View {
 
     private var data: ParadoxPopoverData {
         let newest = monitor.recentTurns.first?.id
+        let burn = monitor.settings.showBurn
+            ? sessionRunOutEstimate(percent: monitor.syncState.sessionPercent,
+                                    resetsAt: monitor.syncState.sessionResetsAt)
+            : nil
         return ParadoxPopoverData(
             percent: monitor.estimatedPercent,
             newSession: monitor.syncState.sessionResetsAt?.formatted(date: .omitted, time: .shortened),
@@ -559,7 +572,9 @@ struct ParadoxPopover: View {
                 ? (monitor.syncState.lastFetchFailed ? "Reconnect" : nil)
                 : "Connect Claude account",
             limit: monitor.limitNotice,
-            newFeatures: monitor.unseenFeatures.count
+            newFeatures: monitor.unseenFeatures.count,
+            burnAt: burn?.formatted(date: .omitted, time: .shortened),
+            burnIn: burn.map(durationUntil)
         )
     }
 

@@ -103,6 +103,8 @@ struct AppSettings: Codable {
     var textScale: Double = 1.0
     /// Minimalist layouts: show Weekly and Top Model beside or under the wheel.
     var showModelUsage: Bool = true
+    /// Minimalist layouts: show when the session is predicted to run out.
+    var showBurn: Bool = true
     var pieColour: PieColour = .modern
     /// How the menu bar item is drawn (temporary picker in Settings while choosing).
     var menuBarLook: MenuBarLook = .classic
@@ -150,6 +152,7 @@ struct AppSettings: Codable {
         newClaudeWindowFrame = try c.decodeIfPresent([Double].self, forKey: .newClaudeWindowFrame)
         textScale = try c.decodeIfPresent(Double.self, forKey: .textScale) ?? d.textScale
         showModelUsage = try c.decodeIfPresent(Bool.self, forKey: .showModelUsage) ?? d.showModelUsage
+        showBurn = try c.decodeIfPresent(Bool.self, forKey: .showBurn) ?? d.showBurn
         pieColour = (try? c.decodeIfPresent(PieColour.self, forKey: .pieColour)) ?? d.pieColour
         menuBarLook = (try? c.decodeIfPresent(MenuBarLook.self, forKey: .menuBarLook)) ?? d.menuBarLook
     }
@@ -442,7 +445,26 @@ struct PieSlice: Shape {
 /// MenuBarExtra's label area is small and finicky about custom Shape views
 /// mixed with Text in an HStack — sizing collapses unpredictably. A fixed-size
 /// NSImage has an unambiguous intrinsic size and renders reliably there.
+/// Drawn icons, reused: the menu bar asks for the same image on every update.
+nonisolated(unsafe) private var iconCache: [String: NSImage] = [:]
+
 func renderPieIconImage(percent: Double, diameter: CGFloat = 16, trailingGap: CGFloat = 6, rotationOffset: CGFloat = 0) -> NSImage {
+    let key = "pie|\(Int(percent.rounded()))|\(diameter)|\(trailingGap)|\(WheelPalette.inUse)|\(WheelPalette.fullGradientInPie)"
+    if rotationOffset == 0, let hit = iconCache[key] { return hit }
+    let image = drawPieIconImage(percent: percent, diameter: diameter, trailingGap: trailingGap, rotationOffset: rotationOffset)
+    if rotationOffset == 0 { if iconCache.count > 400 { iconCache.removeAll() }; iconCache[key] = image }
+    return image
+}
+
+func cachedIcon(_ key: String, _ draw: () -> NSImage) -> NSImage {
+    if let hit = iconCache[key] { return hit }
+    let image = draw()
+    if iconCache.count > 400 { iconCache.removeAll() }
+    iconCache[key] = image
+    return image
+}
+
+private func drawPieIconImage(percent: Double, diameter: CGFloat, trailingGap: CGFloat, rotationOffset: CGFloat) -> NSImage {
     // Canvas is wider than the circle itself — the extra trailing space is
     // baked into the bitmap so there's reliable breathing room before the
     // title text, regardless of how NSStatusBarButton spaces image vs title.
@@ -487,7 +509,10 @@ func renderPieIconImage(percent: Double, diameter: CGFloat = 16, trailingGap: CG
                 wedge.close()
                 // Default: the colour the wheel has at this angle. With
                 // `pieFullGradient` the whole gradient fits into the filled part.
-                let at = WheelPalette.fullGradientInPie ? (done + step / 2) / max(sweep, 1) : (done + step / 2) / 360
+                // Modern: the whole teal → violet → pink gradient across the filled
+                // part, so the new colours show at any level (by angle, a low
+                // level only ever reached the teal start and looked like Legacy).
+                let at = (done + step / 2) / max(sweep, 1)
                 WheelPalette.nsColor(at: at).setFill()
                 wedge.fill()
                 done += step
@@ -715,7 +740,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     /// Settings closes when it loses focus, like a popover. ⌘W and Esc close it too.
-    func windowDidResignKey(_ notification: Notification) { window?.close() }
+    func windowDidResignKey(_ notification: Notification) {
+        // Close when the user goes to another app; stay open when focus moves to
+        // one of Usage's own windows (Feedback, the Manual).
+        DispatchQueue.main.async { [weak self] in
+            if !NSApp.isActive { self?.window?.close() }
+        }
+    }
+    private var appResignObserver: NSObjectProtocol?
 
     func show(monitor: UsageMonitor, anchorFrame: NSRect?, side: WindowSide) {
         if let window = window {
@@ -749,6 +781,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window.backgroundColor = .black
         window.isReleasedWhenClosed = false
         window.delegate = self
+        // Going to another app closes Settings, like a popover.
+        appResignObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.window?.close() }
         applyDarkAppearance(window)
         // NSWindow(contentViewController:) can pick up a stale/default frame
         // before SwiftUI's `.frame()` modifier has actually laid out — fixing

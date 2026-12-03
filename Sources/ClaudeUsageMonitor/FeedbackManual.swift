@@ -386,13 +386,25 @@ final class FeedbackManualWindows {
         return w
     }
 
+    /// Beside the window it was opened from (Settings): to its left, top
+    /// edges level; to its right if there's no room on the left.
+    private func place(_ w: NSWindow, beside anchor: NSWindow?) {
+        guard let anchor, let screen = (anchor.screen ?? NSScreen.main)?.visibleFrame else { w.center(); return }
+        let gap: CGFloat = 12
+        var x = anchor.frame.minX - gap - w.frame.width
+        if x < screen.minX { x = min(anchor.frame.maxX + gap, screen.maxX - w.frame.width) }
+        let top = min(anchor.frame.maxY, screen.maxY)
+        w.setFrameTopLeftPoint(NSPoint(x: x, y: max(top, screen.minY + w.frame.height)))
+    }
+
     func openFeedback() {
+        let anchor = NSApp.keyWindow
         let model = FeedbackModel()
         // Resizable like any window: the card fills it, the writing box grows.
         let card = NSHostingView(rootView: AnyView(FeedbackCard(m: model).padding(.top, 12)))
         let w = bare(card, size: NSSize(width: 560, height: 380))
         w.contentMinSize = NSSize(width: 520, height: 340)
-        w.center()
+        place(w, beside: anchor)
         w.standardWindowButton(.closeButton)?.isHidden = true      // the card has its own ×
         model.close = { [weak w] in w?.close() }
         feedbackWindow = w
@@ -401,13 +413,14 @@ final class FeedbackManualWindows {
     }
 
     func openManual() {
-        if let w = manualWindow { w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
+        let anchor = NSApp.keyWindow
+        if let w = manualWindow { place(w, beside: anchor); w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
         // The page fills the window at any size; the text column keeps its 680 pt
         // measure and stays on the left edge, like Focus.
         let page = AnyView(ManualPage().frame(minWidth: 420, maxWidth: .infinity, minHeight: 320, maxHeight: .infinity, alignment: .topLeading))
         let w = bare(NSHostingView(rootView: page), size: NSSize(width: 760, height: 720))
         w.contentMinSize = NSSize(width: 420, height: 320)
-        w.center()
+        place(w, beside: anchor)
         manualWindow = w
         w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

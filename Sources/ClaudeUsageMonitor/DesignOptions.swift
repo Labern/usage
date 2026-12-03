@@ -132,6 +132,10 @@ enum MenuBarStyle: String, CaseIterable {
 
 /// A menu bar ring: the wheel in miniature, in its gradient.
 func renderRingImage(percent: Double, diameter: CGFloat = 15) -> NSImage {
+    cachedIcon("ring|\(Int(percent.rounded()))|\(diameter)") { drawRingImage(percent: percent, diameter: diameter) }
+}
+
+private func drawRingImage(percent: Double, diameter: CGFloat) -> NSImage {
     NSImage(size: NSSize(width: diameter + 1, height: diameter), flipped: false) { _ in
         let c = NSPoint(x: diameter / 2, y: diameter / 2), r = diameter / 2 - 1.6
         let track = NSBezierPath(); track.appendArc(withCenter: c, radius: r, startAngle: 0, endAngle: 360)
