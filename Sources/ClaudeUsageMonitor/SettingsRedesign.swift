@@ -11,38 +11,78 @@ import UsageCore
 
 /// Text options in a row. The chosen one is white with a hairline under it;
 /// the hairline slides to a new choice.
+/// How every choice in Settings is drawn. Segmented hairline is live
+/// (Labern, 2026-12-03: "absolutely brilliant"); underline is kept to switch back.
+enum ChoiceLook { case segmented, underline }
+
 struct BrandSegment<T: Hashable>: View {
+    static var look: ChoiceLook { .segmented }
+    /// Every cell is this wide, so controls line up down the right edge and
+    /// their dividers fall in the same columns row after row.
+    static var cellWidth: CGFloat { 76 }
+
     let options: [T]
     let label: (T) -> String
     @Binding var selection: T
     var size: CGFloat = 14
+    /// Narrower cells for single glyphs (the separator).
+    var cell: CGFloat? = nil
     @Namespace private var ns
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private func choose(_ option: T) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.88)) { selection = option }
+    }
+
     var body: some View {
+        switch Self.look {
+        case .segmented: segmented
+        case .underline: underline
+        }
+    }
+
+    /// One hairline box; the chosen cell is solid white with black type, and
+    /// the white slides to a new choice.
+    private var segmented: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.offset) { i, option in
+                let chosen = option == selection
+                Button { choose(option) } label: {
+                    Text(label(option))
+                        .font(Brand.sans(size - 1))
+                        .foregroundStyle(chosen ? Brand.ground : Brand.muted)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(width: cell ?? Self.cellWidth, height: 28)
+                        .background {
+                            if chosen { Rectangle().fill(Brand.ink).matchedGeometryEffect(id: "fill", in: ns) }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+                if i < options.count - 1 {
+                    Rectangle().fill(Brand.hairlineInk).frame(width: 1, height: 28)
+                }
+            }
+        }
+        .overlay(Rectangle().strokeBorder(Brand.hairlineInk, lineWidth: 1))
+        .fixedSize()
+    }
+
+    private var underline: some View {
         HStack(spacing: 16) {
             ForEach(options, id: \.self) { option in
                 let chosen = option == selection
-                Button {
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86)) {
-                        selection = option
-                    }
-                } label: {
+                Button { choose(option) } label: {
                     VStack(spacing: 5) {
-                        Text(label(option))
-                            .font(Brand.sans(size))
-                            .foregroundStyle(chosen ? Brand.ink : Brand.muted)
-                            .fixedSize()
+                        Text(label(option)).font(Brand.sans(size))
+                            .foregroundStyle(chosen ? Brand.ink : Brand.muted).fixedSize()
                         ZStack {
                             Rectangle().fill(Color.clear).frame(height: 1)
-                            if chosen {
-                                Rectangle().fill(Brand.ink).frame(height: 1)
-                                    .matchedGeometryEffect(id: "rule", in: ns)
-                            }
+                            if chosen { Rectangle().fill(Brand.ink).frame(height: 1).matchedGeometryEffect(id: "rule", in: ns) }
                         }
                     }
-                    .fixedSize()
-                    .contentShape(Rectangle())
+                    .fixedSize().contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(chosen ? .isSelected : [])
@@ -160,11 +200,18 @@ struct ParadoxSettingsView: View {
 
                 #if PERSONAL_BUILD
                 // TEMPORARY (personal builds only): try each menu bar look live. Remove once chosen.
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
                     Text("DEBUG · MENU BAR LOOK").font(Brand.sans(9.5)).tracking(1.2).foregroundStyle(Brand.muted)
-                    BrandSegment(options: Array(MenuBarLook.allCases.prefix(3)), label: { $0.label }, selection: bind(\.menuBarLook), size: 13)
-                    BrandSegment(options: Array(MenuBarLook.allCases.suffix(3)), label: { $0.label }, selection: bind(\.menuBarLook), size: 13)
+                    LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
+                              alignment: .leading, spacing: 10) {
+                        ForEach(MenuBarLook.allCases, id: \.self) { look in
+                            DebugChoice(title: look.label, chosen: settings.menuBarLook == look) {
+                                settings.menuBarLook = look; onChange()
+                            }
+                        }
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
                 .overlay(Rectangle().strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3, 3])).foregroundStyle(Brand.hairlineInk))
                 .padding(.bottom, 6)
@@ -185,7 +232,7 @@ struct ParadoxSettingsView: View {
                     BrandSwitch(isOn: bind(\.showNextSession), label: "Next session")
                 }
                 row("Separator", cut: "Four near-identical marks for a gap most people never notice. Keep ›.") {
-                    BrandSegment(options: SeparatorStyle.allCases, label: { $0.glyph }, selection: bind(\.separatorStyle), size: 16)
+                    BrandSegment(options: SeparatorStyle.allCases, label: { $0.glyph }, selection: bind(\.separatorStyle), size: 16, cell: 38)
                 }
             }
 
@@ -377,7 +424,7 @@ enum AppStyle: CaseIterable, Hashable {
 /// The Minimalist style's two layouts.
 enum MinimalLayout: CaseIterable, Hashable {
     case full, centred
-    var label: String { self == .full ? "Standard" : "Centred" }
+    var label: String { self == .full ? "Classic" : "Centred" }
 }
 
 /// A hairline track, white up to the value, a small white knob. Drag or
@@ -436,13 +483,14 @@ struct MenuBarReplica: View {
 
     var body: some View {
         let content = MenuBarContent.make(look: settings.menuBarLook, settings: settings, percent: percent,
-                                          resetsAt: resetsAt ?? sharedMonitor.syncState.sessionResetsAt, classicTitle: title)
+                                          resetsAt: resetsAt ?? sharedMonitor.syncState.sessionResetsAt, classicTitle: title,
+                                          menuBarText: menuBarText)
         HStack(spacing: 2) {
             if let img = content.image(percent: percent) { Image(nsImage: img) }
             if settings.menuBarLook == .classic {
                 Text(title).font(Font(NSFont.menuBarFont(ofSize: 0))).foregroundStyle(Color(white: 0.92))
             } else {
-                content.text.padding(.leading, 3)
+                content.text
             }
         }
         .lineLimit(1)
@@ -511,3 +559,22 @@ struct SliderMouseArea: NSViewRepresentable {
     func updateNSView(_ v: AreaView, context: Context) { v.onChange = onChange }
 }
 
+
+/// One option in the debug picker: the whole cell is the click target.
+struct DebugChoice: View {
+    let title: String, chosen: Bool, action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Circle().fill(chosen ? Brand.ink : Color.clear)
+                    .overlay(Circle().strokeBorder(chosen ? Brand.ink : Brand.hairlineInk, lineWidth: 1))
+                    .frame(width: 8, height: 8)
+                Text(title).font(Brand.sans(13)).foregroundStyle(chosen ? Brand.ink : Brand.muted)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}

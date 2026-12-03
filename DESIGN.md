@@ -160,7 +160,10 @@ Width 420 pt, black ground, padding 28 sides, 26 top, 30 bottom.
   Startup (proposed: Alerts).
 - Every row: label (13, white) and optional detail beneath (11, grey) on the left; its control on the right
   edge, so the controls form one column.
-- **Text choices** (Theme, Layout, Separator): plain words, the chosen one white with a 1 pt white line
+- **Choices: segmented hairline** (2026-12-03, "absolutely brilliant"): one 1 pt grey hairline box, a hairline
+  between cells, every cell 76 pt wide × 28 pt, the chosen cell solid white with black type, sliding to a new
+  choice. Equal cells make every control line up down the right edge. (Underline kept in code to switch back.)
+- ~~Text choices (Theme, Layout, Separator): plain words, the chosen one white with a 1 pt white line
   under it, the others grey. The line slides to a new choice (spring, response 0.32, damping 0.86).
 - **On/off settings**: the words **On | Off**, the chosen one white with a hairline under it, the same
   control as every other choice. ~~Capsule switch~~ removed 2026-12-03 ("I can't stand it"). Being

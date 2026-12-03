@@ -10,11 +10,14 @@ import UsageCore
 // disagree. `classic` is the original string-based look, unchanged.
 
 enum MenuBarLook: String, Codable, CaseIterable {
-    case classic, compact, typeset, twoTone, ring, ringOnly
+    case classic, classicFont, classicMedium, classicTwoTone, compact, typeset, twoTone, ring, ringOnly
 
     var label: String {
         switch self {
-        case .classic: "Classic"
+        case .classic: "Original"
+        case .classicFont: "Original · font"
+        case .classicMedium: "Original · bold %"
+        case .classicTwoTone: "Original · two-tone"
         case .compact: "Compact"
         case .typeset: "Typeset"
         case .twoTone: "Two-tone"
@@ -36,32 +39,68 @@ struct MenuBarContent {
     var icon: Icon
     var pieces: [MenuBarPiece]
 
-    static func make(look: MenuBarLook, settings: AppSettings, percent: Double, resetsAt: Date?, classicTitle: String) -> MenuBarContent {
-        let pct = String(format: "%.0f%%", percent)
-        let time = resetsAt?.formatted(date: .omitted, time: .shortened)
-        let pie: Icon = settings.showPieIcon ? (settings.useRing ? .ring : .pie) : .none
-        switch look {
-        case .classic:
-            return MenuBarContent(icon: pie, pieces: [MenuBarPiece(text: classicTitle, weight: .system)])
-        case .compact:
-            var p = [MenuBarPiece(text: pct, weight: .system)]
-            if let time { p += [MenuBarPiece(text: "  ·  ", weight: .system, secondary: true), MenuBarPiece(text: time, weight: .system)] }
-            return MenuBarContent(icon: pie, pieces: p)
-        case .typeset:
-            var p = [MenuBarPiece(text: pct, weight: .medium)]
-            if let time { p.append(MenuBarPiece(text: "  " + time)) }
-            return MenuBarContent(icon: pie, pieces: p)
-        case .twoTone:
-            var p = [MenuBarPiece(text: pct, weight: .medium)]
-            if let time { p.append(MenuBarPiece(text: "  New session " + time, secondary: true)) }
-            return MenuBarContent(icon: pie, pieces: p)
-        case .ring:
-            var p = [MenuBarPiece(text: pct, weight: .medium)]
-            if let time { p.append(MenuBarPiece(text: "  " + time, secondary: true)) }
-            return MenuBarContent(icon: pie, pieces: p)        // the Icon setting decides pie / ring / none
-        case .ringOnly:
-            return MenuBarContent(icon: pie, pieces: [MenuBarPiece(text: pct, weight: .medium)])
+    /// Every look uses the same facts the menu bar would show: the text of
+    /// `menuBarText` (Percentage, Last turn, Next session — or "Out until" when
+    /// out of usage — in your order, joined by your separator). A look only
+    /// changes how it is set: font, weight, grey labels, shorter labels.
+    static func make(look: MenuBarLook, settings: AppSettings, percent: Double, resetsAt: Date?, classicTitle: String,
+                     menuBarText: String = "") -> MenuBarContent {
+        let icon: Icon = settings.showPieIcon ? (settings.useRing ? .ring : .pie) : .none
+        if look == .classic {
+            return MenuBarContent(icon: icon, pieces: [MenuBarPiece(text: classicTitle, weight: .system)])
         }
+        let sep = menuBarSeparator(settings.separatorStyle)
+        let text = menuBarText.isEmpty ? classicTitle : menuBarText
+        let segments = text.components(separatedBy: sep)
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+
+        // Split a segment into its label ("New session at ", "Out until ") and its value.
+        func split(_ seg: String) -> (label: String, value: String) {
+            for label in ["New session at ", "Out until "] where seg.hasPrefix(label) {
+                return (label, String(seg.dropFirst(label.count)))
+            }
+            if seg.hasSuffix(" last turn") { return (" last turn", String(seg.dropLast(" last turn".count))) }
+            return ("", seg)
+        }
+        let isFigure: (String) -> Bool = { $0.hasSuffix("%") && !$0.hasPrefix("+") && !$0.hasPrefix("<") }
+
+        var out: [MenuBarPiece] = []
+        let lead = icon == .none ? "" : (look == .compact || look == .typeset || look == .twoTone || look == .ring || look == .ringOnly ? " " : sep)
+        if !lead.isEmpty { out.append(MenuBarPiece(text: lead, weight: look == .classic ? .system : .regular, secondary: true)) }
+
+        let segs = look == .ringOnly ? segments.filter(isFigure) : segments
+        for (i, seg) in segs.enumerated() {
+            if i > 0 {
+                let between = (look == .compact || look == .typeset || look == .ring) ? "  " : sep
+                let grey = [.classicTwoTone, .twoTone, .ring].contains(look) || look == .compact
+                out.append(MenuBarPiece(text: between, weight: look == .compact ? .system : .regular, secondary: grey))
+            }
+            let (label, value) = split(seg)
+            let figure = isFigure(value) && label.isEmpty
+            switch look {
+            case .classicFont:
+                out.append(MenuBarPiece(text: seg))
+            case .classicMedium:
+                out.append(MenuBarPiece(text: seg, weight: figure ? .medium : .regular))
+            case .classicTwoTone:
+                if label.hasPrefix(" ") { out += [MenuBarPiece(text: value), MenuBarPiece(text: label, secondary: true)] }
+                else if !label.isEmpty { out += [MenuBarPiece(text: label, secondary: true), MenuBarPiece(text: value)] }
+                else { out.append(MenuBarPiece(text: seg, weight: figure ? .medium : .regular)) }
+            case .compact:
+                out.append(MenuBarPiece(text: label.hasPrefix(" ") ? value : value, weight: .system))   // labels dropped
+            case .typeset:
+                out.append(MenuBarPiece(text: value, weight: figure ? .medium : .regular))
+            case .twoTone:
+                if figure { out.append(MenuBarPiece(text: value, weight: .medium)) }
+                else if label == "New session at " { out.append(MenuBarPiece(text: "New session " + value, secondary: true)) }
+                else { out.append(MenuBarPiece(text: label.hasPrefix(" ") ? value + label : label + value, secondary: true)) }
+            case .ring, .ringOnly:
+                out.append(MenuBarPiece(text: value, weight: figure ? .medium : .regular, secondary: !figure))
+            case .classic:
+                break
+            }
+        }
+        return MenuBarContent(icon: icon, pieces: out)
     }
 
     func image(percent: Double) -> NSImage? {
@@ -84,7 +123,6 @@ struct MenuBarContent {
     /// For the status item: label colours, so it reads on light and dark menu bars.
     var attributedTitle: NSAttributedString {
         let out = NSMutableAttributedString()
-        if icon != .none { out.append(NSAttributedString(string: " ")) }
         for p in pieces {
             out.append(NSAttributedString(string: p.text, attributes: [
                 .font: Self.nsFont(p.weight),

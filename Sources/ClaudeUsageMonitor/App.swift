@@ -1138,7 +1138,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settings.menuBarLook != .classic {
             let content = MenuBarContent.make(look: settings.menuBarLook, settings: settings,
                                               percent: sharedMonitor.estimatedPercent,
-                                              resetsAt: sharedMonitor.syncState.sessionResetsAt, classicTitle: "")
+                                              resetsAt: sharedMonitor.syncState.sessionResetsAt, classicTitle: "",
+                                              menuBarText: sharedMonitor.menuBarText)
             button.image = content.image(percent: sharedMonitor.estimatedPercent)
             button.attributedTitle = content.attributedTitle
             return

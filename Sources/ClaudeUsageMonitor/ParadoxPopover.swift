@@ -608,6 +608,19 @@ func renderParadoxMockups(to folder: String) {
     Brand.controlsStyle = .original
     save(SettingsSample(), as: "settings-redesign", in: dir)
     for style in ChoiceStyle.allCases { save(ChoiceStyleSample(style: style), as: "buttons-\(style.rawValue)", in: dir) }
+    // Every menu bar look, with the pie and with the ring, as the real item draws it.
+    let resets = Calendar.current.date(bySettingHour: 4, minute: 29, second: 0, of: Date())
+    save(VStack(spacing: 6) {
+        ForEach(MenuBarLook.allCases, id: \.self) { look in
+            ForEach([false, true], id: \.self) { ring in
+                HStack {
+                    Text(look.label + (ring ? " · ring" : "")).font(Brand.sans(11)).foregroundStyle(Brand.muted).frame(width: 150, alignment: .leading)
+                    MenuBarReplica(settings: { var x = AppSettings(); x.menuBarLook = look; x.useRing = ring; x.showLastTurn = false; return x }(),
+                                   menuBarText: "28%  ›  New session at 4:29", percent: 28, resetsAt: resets)
+                }
+            }
+        }
+    }.padding(16).frame(width: 560), as: "menubar-looks", in: dir)
     for look in ToggleLook.allCases { save(ToggleLookSample(look: look), as: "toggles-\(look.rawValue)", in: dir) }
     for style in MenuBarStyle.allCases { save(MenuBarStyleSample(style: style), as: "menubar-\(style.rawValue)", in: dir) }
     // The pie in each colour, as the menu bar draws it (not saved to settings).
