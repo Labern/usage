@@ -293,7 +293,12 @@ struct ParadoxPopoverContent: View {
                             fact("In", until).padding(.top, 5)
                         }
                         if let burnAt = data.burnAt {
-                            fact("Runs out", burnAt).padding(.top, 12)
+                            VStack(alignment: .trailing, spacing: 3) {        // two lines, right-aligned, like New session
+                                Text("Predicted token burn at").font(Brand.sans(13)).foregroundStyle(Brand.muted)
+                                Text(burnAt).font(Brand.sans(13)).monospacedDigit().foregroundStyle(Brand.ink)
+                            }
+                            .fixedSize()
+                            .padding(.top, 12)
                         }
                     }
                     if let weekly = data.weekly {
@@ -427,7 +432,7 @@ struct ParadoxPopoverContent: View {
                 Text("New session").font(Brand.sans(13)).foregroundStyle(Brand.muted)
                 Text(time).font(Brand.sans(22)).monospacedDigit().foregroundStyle(Brand.ink)
                 if let until = data.sessionIn { fact("In", until) }
-                if let burnAt = data.burnAt { fact("Runs out", burnAt).padding(.top, 7) }
+                if let burnAt = data.burnAt { fact("Predicted token burn at", burnAt).padding(.top, 7) }
             }
         }
     }

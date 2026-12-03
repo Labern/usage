@@ -189,7 +189,7 @@ struct ParadoxSettingsView: View {
                 }
                 row("Size") { TextScaleSlider(scale: bind(\.textScale), compact: true) }
                 if AppStyle(settings.layout) == .minimalist {   // both Minimalist layouts
-                    row("Predicted burn") {
+                    row("Predicted token burn") {
                         BrandSegment(options: [true, false], label: { $0 ? "Show" : "Hide" }, selection: bind(\.showBurn))
                     }
                 }
