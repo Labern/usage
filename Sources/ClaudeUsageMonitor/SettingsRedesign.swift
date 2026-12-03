@@ -147,7 +147,7 @@ struct ParadoxSettingsView: View {
                 row("Size") { TextScaleSlider(scale: bind(\.textScale), compact: true) }
                 if settings.layout == .paradoxCentred {      // Model Usage is a Centred-only choice
                     row("Model Usage") {
-                        BrandSegment(options: [true, false], label: { $0 ? "On" : "Off" }, selection: bind(\.showModelUsage))
+                        BrandSegment(options: [true, false], label: { $0 ? "Show" : "Hide" }, selection: bind(\.showModelUsage))
                     }
                 }
             }
@@ -209,10 +209,10 @@ struct ParadoxSettingsView: View {
             }
 
             // The very bottom: Feedback and the Manual, as in Focus.
-            FeedbackManualRow(size: 14).padding(.top, 28)
+            FeedbackManualButtons().padding(.top, 28)
         }
         .padding(.horizontal, 28)
-        .padding(.top, 20)
+        .padding(.top, 22)                       // the same top margin as "Usage" in the popover
         .padding(.bottom, 30)
         .frame(width: 420)
         .background(Brand.ground)
@@ -437,8 +437,8 @@ struct CloseButton: View {
     @State private var hover = false
     var body: some View {
         Button(action: action) {
-            Image(systemName: "xmark").font(.system(size: 13, weight: .medium))
-                .foregroundStyle(hover ? Brand.ink : Brand.muted)
+            Image(systemName: "xmark").font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Brand.ink.opacity(hover ? 1 : 0.85))
                 .frame(width: 28, height: 28).contentShape(Rectangle())
         }
         .buttonStyle(.plain)

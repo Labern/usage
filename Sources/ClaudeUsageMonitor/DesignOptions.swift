@@ -220,11 +220,13 @@ struct MenuBarStyleSample: View {
 // MARK: - Toggle styles
 
 enum ToggleLook: String, CaseIterable {
-    case switchNow, onOff, checkbox, roundedCheck, square, dot, word
+    case switchNow, onOff, checkbox, roundedCheck, square, dot, tickRing, tickDot, word
     var name: String {
         switch self {
         case .switchNow: "Switch (gone)"
         case .roundedCheck: "Rounded checkbox"
+        case .tickRing: "Dot, tick breaking out"
+        case .tickDot: "Filled dot, tick breaking out"
         case .onOff: "On | Off"
         case .checkbox: "Checkbox"
         case .square: "Square"
@@ -262,6 +264,8 @@ struct ToggleMark: View {
                 if on { Image(systemName: "checkmark").font(.system(size: 9.5, weight: .heavy)).foregroundStyle(Brand.ground) }
             }
             .frame(width: 16, height: 16)
+        case .tickRing, .tickDot:
+            TickDot(on: on, filled: look == .tickDot)
         case .square:
             Rectangle().fill(on ? Brand.ink : Color.clear)
                 .overlay(Rectangle().strokeBorder(on ? Brand.ink : Brand.hairlineInk, lineWidth: 1))
@@ -300,5 +304,44 @@ struct ToggleLookSample: View {
             Spacer()
             ToggleMark(on: on, look: look)
         }
+    }
+}
+
+/// A tick shape: short stroke down, long stroke up and out to the right.
+struct TickShape: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + r.width * 0.10, y: r.minY + r.height * 0.55))
+        p.addLine(to: CGPoint(x: r.minX + r.width * 0.38, y: r.minY + r.height * 0.82))
+        p.addLine(to: CGPoint(x: r.minX + r.width * 0.98, y: r.minY + r.height * 0.02))
+        return p
+    }
+}
+
+/// A bigger dot whose tick overshoots the circle, up and to the right.
+/// Filled: white dot, black tick inside it, white where the tick leaves it.
+struct TickDot: View {
+    let on: Bool, filled: Bool
+    private let d: CGFloat = 16
+    var body: some View {
+        ZStack {
+            if on {
+                if filled {
+                    TickShape().stroke(Brand.ink, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                        .frame(width: d * 1.15, height: d * 1.05).offset(x: d * 0.22, y: -d * 0.18)
+                    Circle().fill(Brand.ink).frame(width: d, height: d)
+                    TickShape().stroke(Brand.ground, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                        .frame(width: d * 1.15, height: d * 1.05).offset(x: d * 0.22, y: -d * 0.18)
+                        .mask(Circle().frame(width: d, height: d))
+                } else {
+                    Circle().strokeBorder(Brand.ink, lineWidth: 1).frame(width: d, height: d)
+                    TickShape().stroke(Brand.ink, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                        .frame(width: d * 1.15, height: d * 1.05).offset(x: d * 0.22, y: -d * 0.18)
+                }
+            } else {
+                Circle().strokeBorder(Brand.hairlineInk, lineWidth: 1).frame(width: d, height: d)
+            }
+        }
+        .frame(width: d + 8, height: d + 8)
     }
 }

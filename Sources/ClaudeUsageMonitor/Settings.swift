@@ -386,6 +386,9 @@ enum WheelPalette {
         return NSColor(red: a.r + (b.r - a.r) * f, green: a.g + (b.g - a.g) * f, blue: a.b + (b.b - a.b) * f, alpha: 1)
     }
 
+    /// Mock-ups only: squeeze the whole gradient into the filled part of the pie.
+    nonisolated(unsafe) static var fullGradientInPie = false
+
     /// Whether the pie uses these colours: Settings › Menu bar › Pie colour.
     static var inUse: Bool { sharedMonitor.settings.pieColour == .modern }
 }
@@ -462,7 +465,10 @@ func renderPieIconImage(percent: Double, diameter: CGFloat = 16, trailingGap: CG
                 wedge.appendArc(withCenter: center, radius: radius, startAngle: startAngle - done,
                                 endAngle: startAngle - done - width, clockwise: true)
                 wedge.close()
-                WheelPalette.nsColor(at: (done + step / 2) / 360).setFill()
+                // Default: the colour the wheel has at this angle. With
+                // `pieFullGradient` the whole gradient fits into the filled part.
+                let at = WheelPalette.fullGradientInPie ? (done + step / 2) / max(sweep, 1) : (done + step / 2) / 360
+                WheelPalette.nsColor(at: at).setFill()
                 wedge.fill()
                 done += step
             }
@@ -675,7 +681,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             return
         }
         let hosting = NSHostingController(rootView: LiveSettingsView(monitor: monitor, onClose: { [weak self] in self?.window?.close() }))
-        hosting.sizingOptions = [.preferredContentSize]               // the window hugs the page: no empty band at the foot
+        hosting.sizingOptions = []
+        if #available(macOS 13.3, *) { hosting.safeAreaRegions = [] }  // no hidden-title-bar inset: the page is the window
         let window = EscClosingWindow(contentViewController: hosting)
         // No title bar and no window buttons: the black page runs to the top
         // edge. It closes when it loses focus (see windowDidResignKey).
@@ -695,7 +702,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         // before SwiftUI's `.frame()` modifier has actually laid out — fixing
         // the content size here guarantees positionWindow's width math (which
         // subtracts width for the .left side) sees the real size.
-        window.setContentSize(hosting.view.fittingSize)
+        // The page's own height, measured outside any window (a window adds its
+        // hidden title bar's height to fittingSize, which left an empty band).
+        let pageSize = MainActor.assumeIsolated {
+            ImageRenderer(content: LiveSettingsView(monitor: monitor).environment(\.colorScheme, .dark)).nsImage?.size
+        }
+        // The frame, not the content size: macOS adds the (hidden) title bar's
+        // height to a content size, which left a 38 pt band at the foot.
+        let size = pageSize ?? hosting.view.fittingSize
+        window.setFrame(NSRect(origin: window.frame.origin, size: size), display: false)
         window.makeKeyAndOrderFront(nil)
         positionWindow(window, relativeTo: anchorFrame, side: side)
         self.window = window

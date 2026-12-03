@@ -1,0 +1,211 @@
+<title>Usage Popover Layouts</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Decisions run left to right, oldest first; each keeps its options as tabs. The page opens on the newest. */
+:root {
+  --ground: #000000; --ink: #ffffff; --muted: #a6a6a6; --hairline: #2a2a2a;
+  --sans: Graphik, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color-scheme: dark;
+}
+body {
+  background: var(--ground); color: var(--ink); font-family: var(--sans);
+  padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; align-items: center; gap: 28px;
+}
+.decisions { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px 40px; max-width: 100%; }
+.decision { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.decision h2 { margin: 0; font-size: 10px; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.tabs { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.tabs button {
+  font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0;
+  border-bottom: 1px solid transparent; padding: 10px 0; cursor: pointer;
+}
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.tabs button:focus-visible { outline: 1px solid var(--ink); outline-offset: 4px; }
+.stage { display: flex; justify-content: center; align-items: flex-start; min-height: 560px; width: 100%; }
+.stage img { display: block; border: 1px solid var(--hairline); max-width: 100%; height: auto; }
+.note { font-size: 12px; color: var(--muted); text-align: center; max-width: 52ch; line-height: 1.5; margin: 0; }
+</style>
+
+<div class="decisions" id="decisions">
+  <section class="decision" aria-label="Layout">
+    <h2>1 · Layout</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-paradox-classic.png" data-w="400" data-note="Your layout, times in their own column.">Times in a column</button>
+      <button role="tab" data-src="usage-paradox-classicRight.png" data-w="400" data-note="Chosen and installed: times beside their figure.">Times by the figure ✓</button>
+      <button role="tab" data-src="usage-paradox-centred.png" data-w="360" data-note="Now an option under Settings › Appearance: Centred.">Centred ✓</button>
+      <button role="tab" data-src="usage-paradox-split.png" data-w="360" data-note="Earlier version B.">Split</button>
+      <button role="tab" data-src="usage-paradox-bare.png" data-w="360" data-note="Earlier version C.">Bare</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Cog and Quit">
+    <h2>2 · Cog and Quit</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-controls-top.png" data-w="400" data-note="As installed now: top right, opposite the title.">Top right</button>
+      <button role="tab" data-src="usage-controls-footer.png" data-w="400" data-note="In the footer, opposite the mark. The legal line moves under the mark.">In the footer</button>
+      <button role="tab" data-src="usage-controls-title.png" data-w="400" data-note="Just after the title, on its baseline.">Beside the title</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Title font">
+    <h2>3 · Title font</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-title-canela.png" data-w="400" data-note="Canela Regular, the face of PARADOX in the mark. Installed now.">Canela</button>
+      <button role="tab" data-src="usage-title-deck.png" data-w="400" data-note="Canela Deck: a little sturdier at small sizes.">Canela Deck</button>
+      <button role="tab" data-src="usage-title-text.png" data-w="400" data-note="Canela Text: the sturdiest, the face of the brand's captions.">Canela Text</button>
+      <button role="tab" data-src="usage-title-graphik-light.png" data-w="400" data-note="Graphik Light: the sans of the ★★★★★ in the mark, at its lightest.">Graphik Light</button>
+      <button role="tab" data-src="usage-title-graphik.png" data-w="400" data-note="Graphik Regular: the same face as everything else in the popover.">Graphik</button>
+      <button role="tab" data-src="usage-title-graphik-medium.png" data-w="400" data-note="Graphik Medium.">Graphik Medium</button>
+      <button role="tab" data-src="usage-title-graphik-semibold.png" data-w="400" data-note="Graphik Semibold: closest to the old bold title, in the brand's face.">Graphik Semibold</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Footer">
+    <h2>4 · Footer</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-footer-bracket.png" data-w="400" data-note="The Minimalist layout's footer: the bracketed lockup, with the long legal line.">Bracketed mark</button>
+      <button role="tab" data-src="usage-controls-top.png" data-w="400" data-note="As installed now: the one-line mark, with the short legal line.">One-line mark</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Cog and Quit style">
+    <h2>5 · Cog and Quit style</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-controls-glyphs.png" data-w="400" data-note="Hairline cog and power glyphs, no words. On hover: grey fades to white, and the cog turns an eighth.">Hairline glyphs</button>
+      <button role="tab" data-src="usage-controls-words.png" data-w="400" data-note="Settings and Quit as two small words. On hover: grey fades to white.">Words</button>
+      <button role="tab" data-src="usage-controls-caps.png" data-w="400" data-note="SETTINGS · QUIT in small tracked capitals, like the section labels. On hover: grey fades to white.">Small capitals</button>
+      <button role="tab" data-src="usage-controls-ellipsis.png" data-w="400" data-note="One quiet ellipsis; clicking it opens a menu with Settings and Quit.">One ellipsis</button>
+      <button role="tab" data-src="usage-controls-top.png" data-w="400" data-note="As installed now: light cog and the word Quit.">As now</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Settings">
+    <h2>6 · Settings</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-settings-redesign.png" data-w="420" data-note="Black, Graphik, hairlines; every control on the right edge. The menu bar strip previews the menu bar live. Text choices: the hairline under the chosen one slides to the next. Switches: the knob springs across. The quick presets are gone; the switches do the same job.">Redesign</button>
+      <button role="tab" data-src="usage-settings-add.png" data-w="420" data-note="What to add, marked NEW. Alerts: warn before the session runs out, tell you when Claude is wrapping up past the limit and when it resets, and report new Claude Code features. Plus a choice of key to open Usage.">What to add</button>
+      <button role="tab" data-src="usage-settings-remove.png" data-w="420" data-note="What to remove, struck through with the reason. Theme does nothing on the ★★★★★ layouts; Last turn is unreadable at menu-bar size; the separator offers four near-identical marks.">What to remove</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Out of usage">
+    <h2>7 · Out of usage</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-limit-notice.png" data-w="400" data-note="When Claude Code hits the limit, just above the branding: “Tokens < 0” on a small white label, the times beneath on the black. “Wrapping up…” shows only while Claude is finishing past the limit. The menu bar reads “Out until 23:30”.">Notice</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Size">
+    <h2>8 · Size</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-size-85.png" data-w="340" data-note="85%: the smallest. Settings › Appearance › Size slides from here…">85%</button>
+      <button role="tab" data-src="usage-paradox-classicRight.png" data-w="400" data-note="100%: the design size, and the default.">100%</button>
+      <button role="tab" data-src="usage-size-130.png" data-w="520" data-note="…to 130%, the size you liked in this page. The whole popover scales, wheel included, and stays sharp.">130%</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Centred">
+    <h2>9 · Centred</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-centred-stack.png" data-w="400" data-note="Installed as Centred: every detail of your layout, centred under the wheel. Cog and Quit at the bottom right.">Centred ✓</button>
+      <button role="tab" data-src="usage-centred-columns.png" data-w="400" data-note="The same details in two columns under the wheel: session on the left, weekly and top model on the right.">Two columns</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Feedback and Manual">
+    <h2>10 · Feedback and Manual</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-settings-redesign.png" data-w="420" data-note="Settings as before, less space at the top, Feedback and Manual at the very bottom (Focus's own buttons). Closes when it loses focus.">Settings</button>
+      <button role="tab" data-src="usage-feedback.png" data-w="560" data-note="Focus's feedback card, Usage in place of Focus. Sends to help@paradoxica.co.uk through paradoxica.co.uk; if that fails, the message opens as an email. (The yellow box is the text field, which this preview can't draw.)">Feedback</button>
+      <button role="tab" data-src="usage-manual.png" data-w="760" data-note="Focus's Manual page, Usage in place of Focus, with a plain starting text for you to rewrite.">Manual</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Appearance selector">
+    <h2>11 · Appearance selector</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-appearance-words.png" data-w="420" data-note="A · Words, no row labels. The two looks; under Minimalist, its two layouts.">Words</button>
+      <button role="tab" data-src="usage-appearance-oneRow.png" data-w="420" data-note="B · One row of three words: Legacy, Minimalist, Centred.">One row</button>
+      <button role="tab" data-src="usage-appearance-list.png" data-w="420" data-note="C · A short list with a dot, and one line on what each is.">List</button>
+      <button role="tab" data-src="usage-appearance-pictures.png" data-w="420" data-note="D · Three small pictures of the popover; click the one you want. (Legacy is a sketch here.)">Pictures</button>
+      <button role="tab" data-src="usage-settings-redesign.png" data-w="420" data-note="Installed: as before, plus Model Usage On | Off. The menu bar preview is the real item, centred; the switches run top to bottom in the order the menu bar reads.">Installed now</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Model Usage">
+    <h2>12 · Model Usage</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-centred-stack.png" data-w="400" data-note="Model Usage On: Weekly and Top Model under the session.">On</button>
+      <button role="tab" data-src="usage-centred-no-model-usage.png" data-w="400" data-note="Model Usage Off: the session alone under the wheel.">Off</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Pie colour">
+    <h2>14 · Pie colour</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-pie-legacy.png" data-w="248" data-note="Legacy: the original teal, amber and red by level, exactly as the menu bar had it.">Legacy</button>
+      <button role="tab" data-src="usage-pie-modern-full.png" data-w="248" data-note="New option: the whole gradient squeezed into the filled part, so Modern looks different from Legacy at any level. (Today's Modern starts in teal, like Legacy below 50%.)">Modern, full gradient</button>
+      <button role="tab" data-src="usage-pie-modern.png" data-w="248" data-note="Modern (default): the wheel's own gradient, teal to violet to pink.">Modern</button>
+      <button role="tab" data-src="usage-settings-redesign.png" data-w="420" data-note="Settings › Menu bar: Pie colour sits under the Pie icon switch, shown only while the pie is on.">In Settings</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Feedback and Manual in the popover">
+    <h2>13 · Feedback and Manual in the popover (test)</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-popover-feedback-manual.png" data-w="400" data-note="Test only, not installed: Feedback and Manual just above the ★★★★★ × PARADOX footer.">Full</button>
+      <button role="tab" data-src="usage-popover-feedback-manual-centred.png" data-w="400" data-note="Test only, not installed: the same in Centred.">Centred</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Button style">
+    <h2>15 · Button style</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-buttons-underline.png" data-w="420" data-note="Today: the chosen word in white with a hairline under it.">Underline (now)</button>
+      <button role="tab" data-src="usage-buttons-segmented.png" data-w="420" data-note="One hairline box per choice set; the chosen part is solid white with black text.">Segmented hairline</button>
+      <button role="tab" data-src="usage-buttons-softFill.png" data-w="420" data-note="The chosen word sits on a soft dark-grey tile; the others are plain grey words.">Soft fill</button>
+      <button role="tab" data-src="usage-buttons-inverted.png" data-w="420" data-note="The chosen word on a white block, black type, like the Tokens < 0 label.">Inverted label</button>
+      <button role="tab" data-src="usage-buttons-brackets.png" data-w="420" data-note="The chosen word in thin brackets, borrowed from the bracketed ★★★★★ × PARADOX lockup.">Brackets</button>
+      <button role="tab" data-src="usage-buttons-dot.png" data-w="420" data-note="A small white dot before the chosen word.">Dot</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Toggles">
+    <h2>16 · Toggles</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-toggles-onOff.png" data-w="420" data-note="Installed now: On and Off, the chosen one underlined, as every other choice.">On | Off ✓</button>
+      <button role="tab" data-src="usage-toggles-tickRing.png" data-w="420" data-note="New: a bigger ring with a tick that breaks out of it, up and to the right.">Tick ring</button>
+      <button role="tab" data-src="usage-toggles-tickDot.png" data-w="420" data-note="New: a filled white dot, a black tick inside it that turns white as it breaks out.">Tick dot</button>
+      <button role="tab" data-src="usage-toggles-roundedCheck.png" data-w="420" data-note="New: the checkbox with softer corners; on, it fills white and the tick turns black.">Rounded checkbox</button>
+      <button role="tab" data-src="usage-toggles-checkbox.png" data-w="420" data-note="A hairline square with a tick.">Checkbox</button>
+      <button role="tab" data-src="usage-toggles-square.png" data-w="420" data-note="A filled white square for on, a hairline square for off.">Square</button>
+      <button role="tab" data-src="usage-toggles-dot.png" data-w="420" data-note="A filled white dot for on, a hairline ring for off.">Dot</button>
+      <button role="tab" data-src="usage-toggles-word.png" data-w="420" data-note="Just the word: On in white, Off in grey. Click it to switch.">One word</button>
+    </div>
+  </section>
+  <section class="decision" aria-label="Menu bar item">
+    <h2>17 · Menu bar item</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-src="usage-menubar-now.png" data-w="420" data-note="Today: pie, then › 28% › New session at 4:29 in the system font.">As now</button>
+      <button role="tab" data-src="usage-menubar-compact.png" data-w="420" data-note="The same facts, fewer words: the time only, a thin dot between.">Compact</button>
+      <button role="tab" data-src="usage-menubar-graphik.png" data-w="420" data-note="Your face in the menu bar: Graphik Medium for the figure, Regular for the time.">Graphik</button>
+      <button role="tab" data-src="usage-menubar-twoTone.png" data-w="420" data-note="The figure in white, the time in grey, as in the popover.">Two-tone</button>
+      <button role="tab" data-src="usage-menubar-ring.png" data-w="420" data-note="A thin ring in the wheel's colours instead of the pie, then the figure and the time.">Ring</button>
+      <button role="tab" data-src="usage-menubar-ringOnly.png" data-w="420" data-note="Just the ring and the figure: the least that still says it.">Ring only</button>
+    </div>
+  </section>
+</div>
+
+<div class="stage"><img id="shot" src="usage-title-canela.png" width="400" alt="Usage popover"></div>
+<p class="note" id="note"></p>
+<p class="note">Left and right arrow keys move through every tab. Figures are samples.</p>
+
+<script>
+const tabs = [...document.querySelectorAll('.tabs button')];
+const shot = document.getElementById('shot'), note = document.getElementById('note');
+function show(i) {
+  tabs.forEach((t, n) => t.setAttribute('aria-selected', n === i ? 'true' : 'false'));
+  const t = tabs[i];
+  shot.src = t.dataset.src; shot.width = +t.dataset.w;
+  shot.alt = t.closest('.decision').getAttribute('aria-label') + ': ' + t.textContent;
+  note.textContent = t.dataset.note;
+}
+tabs.forEach((t, i) => t.addEventListener('click', () => show(i)));
+document.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const cur = tabs.findIndex(t => t.getAttribute('aria-selected') === 'true');
+  show((cur + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length);
+});
+// Open on the newest decision's first option.
+const sections = document.querySelectorAll('.decision');
+show(tabs.indexOf(sections[sections.length - 1].querySelector('button')));
+</script>

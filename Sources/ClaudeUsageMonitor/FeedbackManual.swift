@@ -413,3 +413,35 @@ final class FeedbackManualWindows {
         NSApp.activate(ignoringOtherApps: true)
     }
 }
+
+/// Feedback and Manual as two large buttons, half the width each: a hairline
+/// box, a small icon and the word, grey at rest, white under the pointer.
+struct FeedbackManualButtons: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            WideButton(symbol: "bubble.left", title: "Feedback") { FeedbackManualWindows.shared.openFeedback() }
+                .help("Report a bug, suggest an idea, or say what's working well")
+            WideButton(symbol: "book", title: "Manual") { FeedbackManualWindows.shared.openManual() }
+                .help("How Usage works")
+        }
+    }
+}
+
+struct WideButton: View {
+    let symbol: String, title: String, action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 14))
+                Text(title).font(Brand.sans(15))
+            }
+            .foregroundStyle(hover ? Brand.ink : Brand.muted)
+            .frame(maxWidth: .infinity).frame(height: 44)
+            .overlay(Rectangle().strokeBorder(hover ? Brand.ink.opacity(0.6) : Brand.hairlineInk, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { h in withAnimation(.easeOut(duration: 0.18)) { hover = h } }
+    }
+}
