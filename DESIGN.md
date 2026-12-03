@@ -162,8 +162,9 @@ Width 420 pt, black ground, padding 28 sides, 26 top, 30 bottom.
   edge, so the controls form one column.
 - **Text choices** (Theme, Layout, Separator): plain words, the chosen one white with a 1 pt white line
   under it, the others grey. The line slides to a new choice (spring, response 0.32, damping 0.86).
-- **Switches**: 28 × 16 capsule. Off: 1 pt grey outline, grey knob. On: white fill, black knob. The knob
-  springs across (response 0.28, damping 0.8).
+- **On/off settings**: the words **On | Off**, the chosen one white with a hairline under it, the same
+  control as every other choice. ~~Capsule switch~~ removed 2026-12-03 ("I can't stand it"). Being
+  considered: a rounded checkbox, a dot.
 - **Menu bar preview**: a strip in white 0.09, 26 pt tall, showing the pie icon and text exactly as the
   menu bar will.
 - Wording: "⇧⌘N opens a new window", detail "Inside Claude". "Open at login".

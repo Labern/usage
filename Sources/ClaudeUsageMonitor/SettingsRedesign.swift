@@ -52,29 +52,16 @@ struct BrandSegment<T: Hashable>: View {
 }
 
 /// A small switch: hairline when off, white when on.
+/// An on/off setting as two words, On | Off, the chosen one white with a
+/// hairline under it (the same control as every other choice in Settings).
+/// The capsule switch is gone: Labern, 2026-12-03, "get rid of the switch. I can't stand it."
 struct BrandSwitch: View {
     @Binding var isOn: Bool
     let label: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.8)) { isOn.toggle() }
-        } label: {
-            ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(isOn ? Brand.ink : Color.clear)
-                Capsule().strokeBorder(isOn ? Brand.ink : Brand.hairlineInk, lineWidth: 1)
-                Circle()
-                    .fill(isOn ? Brand.ground : Brand.muted)
-                    .frame(width: 10, height: 10)
-                    .padding(.horizontal, 3)
-            }
-            .frame(width: 28, height: 16)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(label))
-        .accessibilityValue(Text(isOn ? "On" : "Off"))
+        BrandSegment(options: [true, false], label: { $0 ? "On" : "Off" }, selection: $isOn)
+            .accessibilityLabel(Text(label))
     }
 }
 

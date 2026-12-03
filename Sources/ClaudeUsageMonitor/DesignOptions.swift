@@ -220,10 +220,11 @@ struct MenuBarStyleSample: View {
 // MARK: - Toggle styles
 
 enum ToggleLook: String, CaseIterable {
-    case switchNow, onOff, checkbox, square, dot, word
+    case switchNow, onOff, checkbox, roundedCheck, square, dot, word
     var name: String {
         switch self {
-        case .switchNow: "Switch (now)"
+        case .switchNow: "Switch (gone)"
+        case .roundedCheck: "Rounded checkbox"
         case .onOff: "On | Off"
         case .checkbox: "Checkbox"
         case .square: "Square"
@@ -239,7 +240,12 @@ struct ToggleMark: View {
     var body: some View {
         switch look {
         case .switchNow:
-            BrandSwitch(isOn: .constant(on), label: "")
+            ZStack(alignment: on ? .trailing : .leading) {
+                Capsule().fill(on ? Brand.ink : Color.clear)
+                Capsule().strokeBorder(on ? Brand.ink : Brand.hairlineInk, lineWidth: 1)
+                Circle().fill(on ? Brand.ground : Brand.muted).frame(width: 10, height: 10).padding(.horizontal, 3)
+            }
+            .frame(width: 28, height: 16)
         case .onOff:
             StyledChoice(options: ["On", "Off"], chosen: on ? 0 : 1, style: .underline)
         case .checkbox:
@@ -248,6 +254,14 @@ struct ToggleMark: View {
                 if on { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Brand.ink) }
             }
             .frame(width: 15, height: 15)
+        case .roundedCheck:
+            // Softer corners; on, it fills white and the tick turns black.
+            ZStack {
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous).fill(on ? Brand.ink : Color.clear)
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous).strokeBorder(on ? Brand.ink : Brand.hairlineInk, lineWidth: 1)
+                if on { Image(systemName: "checkmark").font(.system(size: 9.5, weight: .heavy)).foregroundStyle(Brand.ground) }
+            }
+            .frame(width: 16, height: 16)
         case .square:
             Rectangle().fill(on ? Brand.ink : Color.clear)
                 .overlay(Rectangle().strokeBorder(on ? Brand.ink : Brand.hairlineInk, lineWidth: 1))
