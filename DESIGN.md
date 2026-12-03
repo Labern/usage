@@ -33,9 +33,9 @@ the **"Tokens < 0"** label (black text on a white block).
 
 ### The wheel's own colours (unchanged)
 
-Defined once (`WheelPalette` in `Settings.swift`) and shared: the menu bar pie fills with the same gradient
-in the ★★★★★ and Centred layouts, so the menu bar always shows the colours of the version in use. The older
-layouts keep their traffic-light pie (teal / amber / red by level).
+Defined once (`WheelPalette` in `Settings.swift`) and shared with the menu bar pie. Settings › Menu bar ›
+**Pie colour: Legacy | Modern** (shown under the Pie icon switch). Modern fills the pie with the wheel's
+gradient; Legacy is the original teal / amber / red by level. Default: Modern.
 
 - Arc: angular gradient `#5EEAD4` → `#A78BFA` → `#F472B6`, starting at 12 o'clock.
 - Track: white at 8%.

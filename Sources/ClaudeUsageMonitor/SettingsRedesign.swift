@@ -158,6 +158,11 @@ struct ParadoxSettingsView: View {
 
                 // Top to bottom in the order they read left to right in the menu bar.
                 row("Pie icon") { BrandSwitch(isOn: bind(\.showPieIcon), label: "Pie icon") }
+                if settings.showPieIcon {
+                    row("Pie colour") {
+                        BrandSegment(options: PieColour.allCases, label: { $0.label }, selection: bind(\.pieColour))
+                    }
+                }
                 row("Percentage") { BrandSwitch(isOn: bind(\.showPercent), label: "Percentage") }
                 row("Last turn", detail: "+0.41%", cut: "Too small to read in the menu bar; the popover lists every turn.") { BrandSwitch(isOn: bind(\.showLastTurn), label: "Last turn") }
                 row("Next session", detail: "New session at 23:29") {

@@ -597,6 +597,20 @@ func renderParadoxMockups(to folder: String) {
     }
     Brand.controlsStyle = .original
     save(SettingsSample(), as: "settings-redesign", in: dir)
+    // The pie in each colour, as the menu bar draws it (not saved to settings).
+    let keepPie = sharedMonitor.settings.pieColour
+    for colour in PieColour.allCases {
+        sharedMonitor.settings.pieColour = colour
+        save(HStack(spacing: 24) {
+            ForEach([10.0, 35.0, 64.0, 92.0], id: \.self) { p in
+                VStack(spacing: 6) {
+                    Image(nsImage: renderPieIconImage(percent: p, trailingGap: 0)).resizable().frame(width: 32, height: 32)
+                    Text("\(Int(p))%").font(Brand.sans(11)).foregroundStyle(Brand.muted)
+                }
+            }
+        }.padding(24), as: "pie-\(colour.rawValue)", in: dir)
+    }
+    sharedMonitor.settings.pieColour = keepPie
     save(ParadoxPopoverContent(data: .sample, variant: .classicRight, feedbackManualAboveFooter: true), as: "popover-feedback-manual", in: dir)
     save(ParadoxPopoverContent(data: .sample, variant: .centredStack, feedbackManualAboveFooter: true), as: "popover-feedback-manual-centred", in: dir)
     var noModel = ParadoxPopoverData.sample; noModel.weekly = nil; noModel.top = nil

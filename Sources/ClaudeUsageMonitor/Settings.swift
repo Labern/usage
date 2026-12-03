@@ -49,6 +49,13 @@ enum AppTheme: String, Codable, CaseIterable {
 
 /// How much the popover shows. Independent of the theme: either layout
 /// works in either appearance.
+/// The menu bar pie's colours. Legacy: the original teal, amber and red by
+/// level. Modern: the wheel's own gradient.
+enum PieColour: String, Codable, CaseIterable {
+    case legacy, modern
+    var label: String { self == .legacy ? "Legacy" : "Modern" }
+}
+
 enum AppLayout: String, Codable, CaseIterable {
     /// Everything.
     case full
@@ -90,6 +97,7 @@ struct AppSettings: Codable {
     var textScale: Double = 1.0
     /// Minimalist layouts: show Weekly and Top Model beside or under the wheel.
     var showModelUsage: Bool = true
+    var pieColour: PieColour = .modern
     var showPercent: Bool = true
     var showLastTurn: Bool = false
     var showNextSession: Bool = true
@@ -125,6 +133,7 @@ struct AppSettings: Codable {
         newClaudeWindowFrame = try c.decodeIfPresent([Double].self, forKey: .newClaudeWindowFrame)
         textScale = try c.decodeIfPresent(Double.self, forKey: .textScale) ?? d.textScale
         showModelUsage = try c.decodeIfPresent(Bool.self, forKey: .showModelUsage) ?? d.showModelUsage
+        pieColour = (try? c.decodeIfPresent(PieColour.self, forKey: .pieColour)) ?? d.pieColour
     }
 }
 
@@ -377,12 +386,8 @@ enum WheelPalette {
         return NSColor(red: a.r + (b.r - a.r) * f, green: a.g + (b.g - a.g) * f, blue: a.b + (b.b - a.b) * f, alpha: 1)
     }
 
-    /// Whether the layout in use draws the wheel in these colours (the
-    /// ★★★★★ layouts). The older layouts keep their traffic-light pie.
-    static var inUse: Bool {
-        let layout = sharedMonitor.settings.layout
-        return layout == .paradox || layout == .paradoxCentred
-    }
+    /// Whether the pie uses these colours: Settings › Menu bar › Pie colour.
+    static var inUse: Bool { sharedMonitor.settings.pieColour == .modern }
 }
 
 // MARK: - Pie icon — fills clockwise from 12 o'clock as percent rises

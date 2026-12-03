@@ -963,6 +963,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotKeyHandlerRef: EventHandlerRef?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // `Usage --open-manual` / `--open-feedback`: open that window at launch (for testing resizing).
+        if CommandLine.arguments.contains("--open-manual") { DispatchQueue.main.async { FeedbackManualWindows.shared.openManual() } }
+        if CommandLine.arguments.contains("--open-feedback") { DispatchQueue.main.async { FeedbackManualWindows.shared.openFeedback() } }
         sharedMonitor.start()
 
         // Launch automatically at login from now on. Idempotent — registering
