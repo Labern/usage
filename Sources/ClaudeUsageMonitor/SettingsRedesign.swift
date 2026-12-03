@@ -205,6 +205,9 @@ struct ParadoxSettingsView: View {
                     row("Predicted token burn") {
                         BrandSegment(options: [true, false], label: { $0 ? "Show" : "Hide" }, selection: bind(\.showBurn))
                     }
+                    row("Reset tokens") {
+                        BrandSegment(options: [true, false], label: { $0 ? "Show" : "Hide" }, selection: bind(\.showResets))
+                    }
                 }
                 if settings.layout == .paradoxCentred {      // Model Usage is a Centred-only choice
                     row("Model Usage") {

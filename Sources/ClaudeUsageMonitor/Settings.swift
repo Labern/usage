@@ -108,6 +108,9 @@ struct AppSettings: Codable {
     var showModelUsage: Bool = true
     /// Minimalist layouts: show when the session is predicted to run out.
     var showBurn: Bool = true
+    /// Minimalist layouts: show "Resets N" (free limit resets left) in the popover.
+    /// The out-of-usage bar still says when resets are available.
+    var showResets: Bool = true
     /// Developer mode: "Credits" (usage credits remaining, X/Y) in the popover. On by default.
     var showCredits: Bool = false   // off by default (2026-12-03: the Credits line is a stopgap; to be redesigned)
     var pieColour: PieColour = .modern
@@ -175,6 +178,7 @@ struct AppSettings: Codable {
         textScale = try c.decodeIfPresent(Double.self, forKey: .textScale) ?? d.textScale
         showModelUsage = try c.decodeIfPresent(Bool.self, forKey: .showModelUsage) ?? d.showModelUsage
         showBurn = try c.decodeIfPresent(Bool.self, forKey: .showBurn) ?? d.showBurn
+        showResets = try c.decodeIfPresent(Bool.self, forKey: .showResets) ?? d.showResets
         showCredits = try c.decodeIfPresent(Bool.self, forKey: .showCredits) ?? d.showCredits
         pieColour = (try? c.decodeIfPresent(PieColour.self, forKey: .pieColour)) ?? d.pieColour
         menuBarLook = (try? c.decodeIfPresent(MenuBarLook.self, forKey: .menuBarLook)) ?? d.menuBarLook

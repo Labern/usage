@@ -598,7 +598,7 @@ struct ParadoxPopover: View {
             limit: monitor.limitNotice,
             burnAt: burn?.formatted(date: .omitted, time: .shortened),
             burnIn: burn.map(durationUntil),
-            resets: monitor.limitResets.flatMap { $0.total > 0 ? $0.total : nil },
+            resets: monitor.settings.showResets ? monitor.limitResets.flatMap { $0.total > 0 ? $0.total : nil } : nil,
             resetsDetail: monitor.limitResets.map { resetsDescription($0, topModel: monitor.syncState.topModelName) },
             credits: monitor.settings.showCredits ? monitor.credits?.summary : nil
         )
