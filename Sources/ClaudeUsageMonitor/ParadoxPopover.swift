@@ -725,6 +725,7 @@ func renderParadoxMockups(to folder: String) {
         save(SettingsSample(preset: look), as: "settings-preset-\(look.rawValue)", in: dir)
     }
     save(SettingsSample(preset: .ringOnly) { $0.showNextSession = true }, as: "settings-preset-custom", in: dir)
+    save(SettingsSample { $0.layout = .paradoxCentred }, as: "settings-centred", in: dir)
     save(SettingsSample(proposal: .add), as: "settings-add", in: dir)
     save(SettingsSample(proposal: .remove), as: "settings-remove", in: dir)
     save(ScaledToFit(scale: 1.3) { ParadoxPopoverContent(data: .sample, variant: .classicRight) }, as: "size-130", in: dir)

@@ -218,3 +218,13 @@ turn on. Ultra Minimalist no longer hides segments.
 | Compact | Pie | Solid | On | On | ∙ |
 | Two Tone Alternate | Ring | – | On | On | › |
 | Ultra Minimalist | Ring | – | On | Off | › |
+
+## Settings › Details (2026-12-03)
+Appearance holds only how the app looks: Style, Layout, Size. A separate **Details**
+section, straight after it and shown only with the Minimalist style, holds the
+Show | Hide switches for the facts the popover lists: Predicted token burn, Model
+Usage (Centred only) and Reset Tokens; Credits joins it once redesigned. Labern
+named the resets "Reset Tokens"; claude.ai's own term is "Limit resets".
+With Show on, Predicted token burn always has a line: "After reset" when you won't
+run out this session. Hiding it when there was no prediction made Show and Hide
+look the same.

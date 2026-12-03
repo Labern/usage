@@ -201,21 +201,25 @@ struct ParadoxSettingsView: View {
                     }
                 }
                 row("Size") { TextScaleSlider(scale: bind(\.textScale), compact: true) }
-                if AppStyle(settings.layout) == .minimalist {   // both Minimalist layouts
+            }
+            .animation(.easeOut(duration: 0.2), value: settings.layout)
+
+            // What the popover lists beside the wheel, each shown or hidden (Minimalist only).
+            if AppStyle(settings.layout) == .minimalist {
+                section("Details") {
                     row("Predicted token burn") {
                         BrandSegment(options: [true, false], label: { $0 ? "Show" : "Hide" }, selection: bind(\.showBurn))
                     }
-                    row("Reset tokens") {
+                    if settings.layout == .paradoxCentred {      // Model Usage is a Centred-only choice
+                        row("Model Usage") {
+                            BrandSegment(options: [true, false], label: { $0 ? "Show" : "Hide" }, selection: bind(\.showModelUsage))
+                        }
+                    }
+                    row("Reset Tokens") {
                         BrandSegment(options: [true, false], label: { $0 ? "Show" : "Hide" }, selection: bind(\.showResets))
                     }
                 }
-                if settings.layout == .paradoxCentred {      // Model Usage is a Centred-only choice
-                    row("Model Usage") {
-                        BrandSegment(options: [true, false], label: { $0 ? "Show" : "Hide" }, selection: bind(\.showModelUsage))
-                    }
-                }
             }
-            .animation(.easeOut(duration: 0.2), value: settings.layout)
 
             section("Menu bar") {
                 // The menu bar item itself, drawn by the same code as the real one.
