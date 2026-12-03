@@ -120,6 +120,17 @@ The same content as the ★★★★★ layout, centred:
   everything else is type.
 - Touch targets at least 22 × 22 pt.
 
+## Resets and Credits (2026-12-03)
+
+- **Resets N**: limit resets left (claude.ai's "Limit resets · N available"), shown under Weekly / Top Model only
+  when there is at least one; hovering shows what they are ("1 full reset, until 10 Dec · 2 Fable resets, until 9 Mar").
+- **Credits X/Y**: usage credits remaining of the monthly cap ("£11.50/£50"), or "Off". Settings › Developer ›
+  Developer mode, **on by default**.
+- Source: `/api/organizations/{org}/usage?cedar_ember=1` (`cedar_ember.grants`, `spend`); parsers in
+  `UsageCore/ResetsCredits.swift`; Sentinel check `usage-api-resets`.
+- Settings › Menu bar › **Preset**: a two-column grid of dot + word cells, full width (2026-12-03: the two
+  right-aligned lines were "hideous").
+
 ## Out of usage
 
 When Claude Code hits a plan limit (read from the transcripts: `usageLimitNote: "wrap_up"`,

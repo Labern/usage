@@ -92,6 +92,16 @@ final class LocalUsageServer {
             return
         }
 
+        #if PERSONAL_BUILD
+        if path == "/api/debug-sniff", connection.endpointIsLoopback {   // this Mac only, never the network
+            ResetSniffer.run { out in
+                let body = (try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted])) ?? Data("{}".utf8)
+                self.send(status: "200 OK", contentType: "application/json", body: body, on: connection)
+            }
+            return
+        }
+        #endif
+
         var status = "200 OK"
         var contentType = "text/html; charset=utf-8"
         var body: Data

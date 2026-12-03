@@ -449,3 +449,59 @@ final class LimitEventTests: XCTestCase {
     }
 
 }
+
+// MARK: - Limit resets and credits (shapes from the live claude.ai response, 2026-12-03)
+
+final class ResetsCreditsTests: XCTestCase {
+    private func json(_ s: String) -> [String: Any] {
+        try! JSONSerialization.jsonObject(with: Data(s.utf8)) as! [String: Any]
+    }
+    private let now = parseUsageDate("2026-12-03T09:00:00Z")!
+
+    func testThreeResets_oneFullTwoModel() {
+        let j = json("""
+        {"cedar_ember":{"grants":[
+          {"resets_left":1,"paused":false,"ends_at":"2026-12-10T22:00:00+00:00","clears":["five_hour","seven_day"],"gives_back_weekly":false},
+          {"resets_left":1,"paused":false,"ends_at":"2027-03-09T07:59:00+00:00","clears":["five_hour","seven_day_overage_included"],"gives_back_weekly":true},
+          {"resets_left":1,"paused":false,"ends_at":"2027-03-09T07:59:00+00:00","clears":["five_hour","seven_day_overage_included"],"gives_back_weekly":true}
+        ]}}
+        """)
+        let r = parseLimitResets(j, now: now)!
+        XCTAssertEqual(r.total, 3)
+        XCTAssertEqual(r.groups.map(\.kind), [.full, .model])
+        XCTAssertEqual(r.groups.map(\.count), [1, 2])
+        XCTAssertEqual(r.soonestExpiry, parseUsageDate("2026-12-10T22:00:00+00:00"))
+    }
+
+    func testUsedExpiredAndPausedResetsDontCount() {
+        let j = json("""
+        {"cedar_ember":{"grants":[
+          {"resets_left":0,"ends_at":"2027-01-01T00:00:00Z","clears":["seven_day"]},
+          {"resets_left":1,"ends_at":"2026-12-01T00:00:00Z","clears":["seven_day"]},
+          {"resets_left":1,"paused":true,"ends_at":"2027-01-01T00:00:00Z","clears":["seven_day"]}
+        ]}}
+        """)
+        XCTAssertEqual(parseLimitResets(j, now: now)?.total, 0)
+    }
+
+    func testNoResetsBlock_isNil() {
+        XCTAssertNil(parseLimitResets(json(#"{"five_hour":{}}"#), now: now))
+    }
+
+    func testCreditsOff() {
+        let c = parseUsageCredits(json("""
+        {"spend":{"enabled":false,"balance":null,"used":{"currency":"GBP","amount_minor":0,"exponent":2},
+                  "limit":{"currency":"GBP","amount_minor":0,"exponent":2}}}
+        """))!
+        XCTAssertEqual(c.summary, "Off")
+    }
+
+    func testCreditsRemainingOfCap() {
+        let c = parseUsageCredits(json("""
+        {"spend":{"enabled":true,"used":{"currency":"GBP","amount_minor":3850,"exponent":2},
+                  "limit":{"currency":"GBP","amount_minor":5000,"exponent":2}}}
+        """))!
+        XCTAssertEqual(c.remainingMinor, 1150)
+        XCTAssertEqual(c.summary, "£11.50/£50")
+    }
+}

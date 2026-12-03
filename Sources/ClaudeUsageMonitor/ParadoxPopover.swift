@@ -106,6 +106,11 @@ struct ParadoxPopoverData {
     /// Predicted usage burn: when the session runs out, and how long until then.
     var burnAt: String? = nil
     var burnIn: String? = nil
+    /// Limit resets left, when there are any, and what they are (shown on hover).
+    var resets: Int? = nil
+    var resetsDetail: String? = nil
+    /// Developer mode: usage credits remaining, "£11.50/£50" or "Off".
+    var credits: String? = nil
 
     static let sample = ParadoxPopoverData(
         percent: 91,
@@ -122,7 +127,10 @@ struct ParadoxPopoverData {
         ],
         connectTitle: nil,
         burnAt: "21:40",
-        burnIn: "2h 11m"
+        burnIn: "2h 11m",
+        resets: 3,
+        resetsDetail: "1 full reset, until 10 Dec · 2 Fable resets, until 9 Mar",
+        credits: "Off"
     )
 }
 
@@ -299,6 +307,13 @@ struct ParadoxPopoverContent: View {
                     if let top = data.top {
                         fact("Top Model", String(format: "%.0f%%", top)).padding(.top, 7)
                     }
+                    if let resets = data.resets {
+                        fact("Resets", "\(resets)").help(data.resetsDetail ?? "")
+                            .padding(.top, hasModelUsage ? 7 : 20)
+                    }
+                    if let credits = data.credits {
+                        fact("Credits", credits).padding(.top, hasModelUsage || data.resets != nil ? 7 : 20)
+                    }
                 }
             }
             .padding(.top, 36)
@@ -405,14 +420,14 @@ struct ParadoxPopoverContent: View {
                 VStack(spacing: 0) {
                     sessionBlock(alignment: .center)
                     // Model Usage off: no block and no gap, as if it were never there.
-                    if hasModelUsage { weekBlock(alignment: .center).padding(.top, 18) }
+                    if hasWeekBlock { weekBlock(alignment: .center).padding(.top, 18) }
                 }
                 .padding(.top, 26)
             } else {
                 HStack(alignment: .top) {
                     sessionBlock(alignment: .leading)
                     Spacer(minLength: 16)
-                    if hasModelUsage { weekBlock(alignment: .trailing) }
+                    if hasWeekBlock { weekBlock(alignment: .trailing) }
                 }
                 .padding(.top, 28)
             }
@@ -433,6 +448,7 @@ struct ParadoxPopoverContent: View {
     }
 
     private var hasModelUsage: Bool { data.weekly != nil || data.top != nil }
+    private var hasWeekBlock: Bool { hasModelUsage || data.resets != nil || data.credits != nil }
 
     /// Weekly and Top Model as a small grid: labels share a left edge, the
     /// percentages a right edge, whatever the block's position.
@@ -440,14 +456,20 @@ struct ParadoxPopoverContent: View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 7) {
             if let weekly = data.weekly { weekRow("Weekly", weekly) }
             if let top = data.top { weekRow("Top Model", top) }
+            if let resets = data.resets { textRow("Resets", "\(resets)").help(data.resetsDetail ?? "") }
+            if let credits = data.credits { textRow("Credits", credits) }
         }
         .font(Brand.sans(13))
     }
 
     private func weekRow(_ label: String, _ value: Double) -> some View {
+        textRow(label, String(format: "%.0f%%", value))
+    }
+
+    private func textRow(_ label: String, _ value: String) -> some View {
         GridRow {
             Text(label).foregroundStyle(Brand.muted)
-            Text(String(format: "%.0f%%", value)).monospacedDigit().foregroundStyle(Brand.ink)
+            Text(value).monospacedDigit().foregroundStyle(Brand.ink)
                 .gridColumnAlignment(.trailing)
         }
     }
@@ -576,7 +598,10 @@ struct ParadoxPopover: View {
                 : "Connect Claude account",
             limit: monitor.limitNotice,
             burnAt: burn?.formatted(date: .omitted, time: .shortened),
-            burnIn: burn.map(durationUntil)
+            burnIn: burn.map(durationUntil),
+            resets: monitor.limitResets.flatMap { $0.total > 0 ? $0.total : nil },
+            resetsDetail: monitor.limitResets.map { resetsDescription($0, topModel: monitor.syncState.topModelName) },
+            credits: monitor.settings.developerMode ? monitor.credits?.summary : nil
         )
     }
 
@@ -780,4 +805,14 @@ private struct MarkLink: ViewModifier {
 
 extension View {
     func markLink() -> some View { modifier(MarkLink()) }
+}
+
+
+/// "1 full reset, until 10 Dec · 2 Fable resets, until 9 Mar" (the hover on Resets).
+func resetsDescription(_ r: LimitResets, topModel: String?) -> String {
+    r.groups.map { g in
+        let what = g.kind == .full ? "full reset" : "\(topModel ?? "model") reset"
+        let until = g.endsAt.map { ", until " + $0.formatted(.dateTime.day().month(.abbreviated)) } ?? ""
+        return "\(g.count) \(what)\(g.count == 1 ? "" : "s")\(until)"
+    }.joined(separator: " · ")
 }

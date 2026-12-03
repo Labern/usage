@@ -220,7 +220,8 @@ struct ParadoxSettingsView: View {
                     .padding(.bottom, 6)
 
                 // Presets: a look plus sensible values for the options below.
-                row("Preset") { PresetPicker(selection: settings.menuBarLook) { look in settings.apply(preset: look); onChange() } }
+                PresetPicker(selection: settings.menuBarLook) { look in settings.apply(preset: look); onChange() }
+                    .padding(.bottom, 4)
 
                 // Top to bottom in the order they read left to right in the menu bar.
                 row("Icon") {
@@ -255,6 +256,12 @@ struct ParadoxSettingsView: View {
                 }
             }
 
+
+            section("Developer") {
+                row("Developer mode", detail: "Shows Credits left, e.g. £11.50/£50") {
+                    BrandSwitch(isOn: bind(\.developerMode), label: "Developer mode")
+                }
+            }
 
             section("Startup") {
                 row("Open at login") {
@@ -570,34 +577,23 @@ struct DebugChoice: View {
     }
 }
 
-/// The menu bar presets, condensed: the names as quiet words in two short
-/// lines on the right, the chosen one white and underlined.
+/// The menu bar presets: a two-column grid of dot + word cells, full width,
+/// like the old debug picker (without its box). Choosing one sets the look
+/// and sensible values for the options below.
 struct PresetPicker: View {
     let selection: MenuBarLook
     let choose: (MenuBarLook) -> Void
 
     var body: some View {
-        let all = MenuBarLook.allCases
-        VStack(alignment: .trailing, spacing: 8) {
-            line(Array(all.prefix(3)))
-            line(Array(all.dropFirst(3)))
-        }
-    }
-
-    private func line(_ looks: [MenuBarLook]) -> some View {
-        HStack(spacing: 14) {
-            ForEach(looks, id: \.self) { look in
-                let chosen = look == selection
-                Button { choose(look) } label: {
-                    VStack(spacing: 4) {
-                        Text(look.label).font(Brand.sans(13)).foregroundStyle(chosen ? Brand.ink : Brand.muted).fixedSize()
-                        Rectangle().fill(chosen ? Brand.ink : Color.clear).frame(height: 1)
-                    }
-                    .fixedSize()
-                    .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Preset").font(Brand.sans(15)).foregroundStyle(Brand.ink)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16, alignment: .leading),
+                                GridItem(.flexible(), spacing: 16, alignment: .leading)],
+                      alignment: .leading, spacing: 4) {
+                ForEach(MenuBarLook.allCases, id: \.self) { look in
+                    DebugChoice(title: look.label, chosen: look == selection) { choose(look) }
+                        .accessibilityAddTraits(look == selection ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
     }

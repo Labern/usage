@@ -12,5 +12,8 @@ public func parseUsageDate(_ string: String) -> Date? {
 
     let iso = ISO8601DateFormatter()
     iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let date = iso.date(from: string) { return date }
+    // Whole seconds ("2026-12-10T22:00:00+00:00", as the limit resets' ends_at comes).
+    iso.formatOptions = [.withInternetDateTime]
     return iso.date(from: string)
 }

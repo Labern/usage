@@ -126,6 +126,10 @@ func positionWindow(_ window: NSWindow, relativeTo anchorFrame: NSRect?, side: W
 final class UsageMonitor: ObservableObject {
     @Published var lastTurn: TurnUsage?
     @Published var lastTurnPercentImpact: Double?
+    /// Limit resets left (claude.ai's "Limit resets · N available"); nil until read.
+    @Published var limitResets: LimitResets?
+    /// Usage credits (claude.ai's `spend`); nil until read.
+    @Published var credits: UsageCredits?
     @Published var recentTurns: [TurnUsage] = []
     @Published var turnCount: Int = 0
     /// Reference "now" the RECENT TURNS relative-time labels are measured
@@ -356,6 +360,10 @@ final class UsageMonitor: ObservableObject {
             newWeeklyPercent = (sevenDay["utilization"] as? NSNumber)?.doubleValue
             if let s = sevenDay["resets_at"] as? String { newWeeklyResets = UsageAPI.parseDate(s) }
         }
+        limitResets = parseLimitResets(json)
+        credits = parseUsageCredits(json)
+        if json["cedar_ember"] == nil { Sentinel.report("usage-api-resets", detail: "no cedar_ember block: limit resets can't be shown") }
+
         // Model-scoped weekly limit (the top model's own allowance, e.g. Fable).
         if let limits = json["limits"] as? [[String: Any]] {
             for limit in limits where (limit["kind"] as? String) == "weekly_scoped" {
