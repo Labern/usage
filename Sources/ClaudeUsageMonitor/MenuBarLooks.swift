@@ -4,7 +4,8 @@ import UsageCore
 
 // MARK: - The menu bar item's looks
 //
-// One description of what the menu bar shows (an icon plus text pieces), used
+// The icon is always the Settings › Icon choice (Pie | Ring | Off); a look only
+// changes the text. One description of what the menu bar shows, used
 // by both the real status item and the preview in Settings, so they can't
 // disagree. `classic` is the original string-based look, unchanged.
 
@@ -17,8 +18,8 @@ enum MenuBarLook: String, Codable, CaseIterable {
         case .compact: "Compact"
         case .typeset: "Typeset"
         case .twoTone: "Two-tone"
-        case .ring: "Ring"
-        case .ringOnly: "Ring only"
+        case .ring: "Short"
+        case .ringOnly: "Figure only"
         }
     }
 }
@@ -57,9 +58,9 @@ struct MenuBarContent {
         case .ring:
             var p = [MenuBarPiece(text: pct, weight: .medium)]
             if let time { p.append(MenuBarPiece(text: "  " + time, secondary: true)) }
-            return MenuBarContent(icon: .ring, pieces: p)
+            return MenuBarContent(icon: pie, pieces: p)        // the Icon setting decides pie / ring / none
         case .ringOnly:
-            return MenuBarContent(icon: .ring, pieces: [MenuBarPiece(text: pct, weight: .medium)])
+            return MenuBarContent(icon: pie, pieces: [MenuBarPiece(text: pct, weight: .medium)])
         }
     }
 

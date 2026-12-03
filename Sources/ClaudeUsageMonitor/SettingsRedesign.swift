@@ -334,6 +334,8 @@ struct TextScaleSlider: View {
 struct LiveSettingsView: View {
     @ObservedObject var monitor: UsageMonitor
     var onClose: () -> Void = {}
+    /// Called with the page's height whenever it changes (a row appears or goes).
+    var onHeight: (CGFloat) -> Void = { _ in }
 
     var body: some View {
         ParadoxSettingsView(
@@ -356,6 +358,11 @@ struct LiveSettingsView: View {
         .onExitCommand(perform: onClose)                              // Esc closes it
         // The title bar is hidden: don't keep its height as empty space above the page.
         .ignoresSafeArea(.container, edges: .top)
+        .background(GeometryReader { g in Color.clear.preference(key: PageHeightKey.self, value: g.size.height) })
+        .onPreferenceChange(PageHeightKey.self) { h in onHeight(h) }
+        // Pinned to the top: if the window is ever taller than the page, the
+        // page stays put instead of being re-centred (that was the jumping).
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -507,4 +514,9 @@ struct SliderMouseArea: NSViewRepresentable {
         let v = AreaView(); v.onChange = onChange; return v
     }
     func updateNSView(_ v: AreaView, context: Context) { v.onChange = onChange }
+}
+
+struct PageHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

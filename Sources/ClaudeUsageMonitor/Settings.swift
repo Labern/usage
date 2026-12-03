@@ -692,6 +692,16 @@ final class EscClosingWindow: NSWindow {
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
 
+    /// The window follows the page's height, keeping its top edge where it is,
+    /// so rows appearing or going (Pie colour, Model Usage) never move the page.
+    private func fit(height: CGFloat) {
+        guard let window, height > 0, abs(window.frame.height - height) > 0.5 else { return }
+        var f = window.frame
+        f.origin.y = f.maxY - height
+        f.size.height = height
+        window.setFrame(f, display: true, animate: false)
+    }
+
     /// Settings closes when it loses focus, like a popover. ⌘W and Esc close it too.
     func windowDidResignKey(_ notification: Notification) { window?.close() }
 
@@ -701,7 +711,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
-        let hosting = NSHostingController(rootView: LiveSettingsView(monitor: monitor, onClose: { [weak self] in self?.window?.close() }))
+        let hosting = NSHostingController(rootView: LiveSettingsView(
+            monitor: monitor,
+            onClose: { [weak self] in self?.window?.close() },
+            onHeight: { [weak self] h in DispatchQueue.main.async { self?.fit(height: h) } }))
         hosting.sizingOptions = []
         if #available(macOS 13.3, *) { hosting.safeAreaRegions = [] }  // no hidden-title-bar inset: the page is the window
         let window = EscClosingWindow(contentViewController: hosting)
