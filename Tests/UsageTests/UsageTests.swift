@@ -448,19 +448,4 @@ final class LimitEventTests: XCTestCase {
         XCTAssertNil(parseLimitEvent(fromLine: #"{"type":"user","message":{"content":"the usage limit page"}}"#))
     }
 
-    func testSignatures() {
-        let sigs = Set(featureSignatures(fromLine: reached))
-        XCTAssertTrue(sigs.contains("type:assistant"))
-        XCTAssertTrue(sigs.contains("key:assistant.quotaLimits"))
-        XCTAssertTrue(sigs.contains("apiError:usage_limit_reached"))
-        XCTAssertTrue(sigs.contains("rateLimitType:five_hour"))
-        XCTAssertTrue(sigs.contains("upgradePath:overage"))
-        XCTAssertTrue(Set(featureSignatures(fromLine: wrapUp)).contains("usageLimitNote:wrap_up"))
-        XCTAssertEqual(describeSignature("usageLimitNote:wrap_up"), "New usage-limit note: wrap_up")
-    }
-
-    func testHugeLineGivesOnlyItsType() {
-        let big = #"{"type":"api-request-blob","message":""# + String(repeating: "x", count: 30_000) + #""}"#
-        XCTAssertEqual(featureSignatures(fromLine: big), ["type:api-request-blob"])
-    }
 }

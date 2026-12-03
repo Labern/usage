@@ -131,11 +131,6 @@ When Claude Code hits a plan limit (read from the transcripts: `usageLimitNote: 
   "Refill in 48 min".
 - Menu bar text becomes "Out until 23:30".
 
-## New in Claude Code
-
-A quiet line just above the branding when the app has found something new in Claude Code's transcripts:
-a 4 pt white dot, then "New in Claude Code · 2" (11, grey; white on hover). Clicking it opens the list.
-
 ## Size
 
 Settings › Appearance › Size: a slider from **85% to 130%** in steps of 5. 100% is the design size and the
@@ -187,6 +182,9 @@ Width 420 pt, black ground, padding 28 sides, 26 top, 30 bottom.
 - Nothing loops except a deliberate status pulse; Reduce Motion removes turns and springs.
 
 ## Rejected (don't bring back)
+
+- "New in Claude Code": the transcript watcher, its popover line and its .md report. Removed 2026-12-03
+  ("absolute trash … never want to see it ever again").
 
 - Green or teal accents on black.
 - The five-star meter and big serif percentage in place of the wheel.

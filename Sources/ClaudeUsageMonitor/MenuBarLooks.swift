@@ -10,19 +10,15 @@ import UsageCore
 // disagree. `classic` is the original string-based look, unchanged.
 
 enum MenuBarLook: String, Codable, CaseIterable {
-    case classic, greyLabel, classicFont, classicMedium, classicTwoTone, compact, typeset, twoTone, ring, ringOnly
+    case classic, greyLabel, classicTwoTone, twoTone, compact, ringOnly
 
     var label: String {
         switch self {
         case .classic: "Original"
         case .greyLabel: "Original · grey label"
-        case .classicFont: "Original · font"
-        case .classicMedium: "Original · bold %"
         case .classicTwoTone: "Original · two-tone"
         case .compact: "Compact"
-        case .typeset: "Typeset"
         case .twoTone: "Two-tone"
-        case .ring: "Short"
         case .ringOnly: "Figure only"
         }
     }
@@ -66,14 +62,14 @@ struct MenuBarContent {
         let isFigure: (String) -> Bool = { $0.hasSuffix("%") && !$0.hasPrefix("+") && !$0.hasPrefix("<") }
 
         var out: [MenuBarPiece] = []
-        let lead = icon == .none ? "" : (look == .compact || look == .typeset || look == .twoTone || look == .ring || look == .ringOnly ? " " : sep)
+        let lead = icon == .none ? "" : (look == .compact || look == .twoTone || look == .ringOnly ? " " : sep)
         if !lead.isEmpty { out.append(MenuBarPiece(text: lead, weight: look == .greyLabel ? .system : .regular, secondary: look != .greyLabel)) }
 
         let segs = look == .ringOnly ? segments.filter(isFigure) : segments
         for (i, seg) in segs.enumerated() {
             if i > 0 {
-                let between = (look == .compact || look == .typeset || look == .ring) ? "  " : sep
-                let grey = [.classicTwoTone, .twoTone, .ring].contains(look) || look == .compact
+                let between = look == .compact ? "  " : sep
+                let grey = [.classicTwoTone, .twoTone].contains(look) || look == .compact
                 out.append(MenuBarPiece(text: between, weight: (look == .compact || look == .greyLabel) ? .system : .regular, secondary: grey))
             }
             let (label, value) = split(seg)
@@ -84,23 +80,16 @@ struct MenuBarContent {
                 // words "New session at" / "last turn" / "Out until" softly grey.
                 // The whole "New session at 4:29" (label and time) softly grey.
                 out.append(MenuBarPiece(text: seg, weight: .system, secondary: !label.isEmpty))
-            case .classicFont:
-                out.append(MenuBarPiece(text: seg))
-            case .classicMedium:
-                out.append(MenuBarPiece(text: seg, weight: figure ? .medium : .regular))
             case .classicTwoTone:
-                if label.hasPrefix(" ") { out += [MenuBarPiece(text: value), MenuBarPiece(text: label, secondary: true)] }
-                else if !label.isEmpty { out += [MenuBarPiece(text: label, secondary: true), MenuBarPiece(text: value)] }
-                else { out.append(MenuBarPiece(text: seg, weight: figure ? .medium : .regular)) }
+                // The figure white; everything else (labels and their numbers) grey.
+                out.append(MenuBarPiece(text: seg, weight: figure ? .medium : .regular, secondary: !figure))
             case .compact:
                 out.append(MenuBarPiece(text: label.hasPrefix(" ") ? value : value, weight: .system))   // labels dropped
-            case .typeset:
-                out.append(MenuBarPiece(text: value, weight: figure ? .medium : .regular))
             case .twoTone:
                 if figure { out.append(MenuBarPiece(text: value, weight: .medium)) }
                 else if label == "New session at " { out.append(MenuBarPiece(text: "New session " + value, secondary: true)) }
                 else { out.append(MenuBarPiece(text: label.hasPrefix(" ") ? value + label : label + value, secondary: true)) }
-            case .ring, .ringOnly:
+            case .ringOnly:
                 out.append(MenuBarPiece(text: value, weight: figure ? .medium : .regular, secondary: !figure))
             case .classic:
                 break

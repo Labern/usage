@@ -103,8 +103,6 @@ struct ParadoxPopoverData {
     var connectTitle: String?
     /// Out of usage: what to tell the user.
     var limit: LimitNoticeData? = nil
-    /// Unseen things new in Claude Code.
-    var newFeatures = 0
     /// Predicted usage burn: when the session runs out, and how long until then.
     var burnAt: String? = nil
     var burnIn: String? = nil
@@ -164,20 +162,14 @@ struct ParadoxPopoverContent: View {
     var onQuit: () -> Void = {}
     var onConnect: () -> Void = {}
     var onMark: () -> Void = {}
-    var onFeatures: () -> Void = {}
     /// Test only: Feedback and Manual just above the branding.
     var feedbackManualAboveFooter = false
 
     @ViewBuilder
     private var notices: some View {
         // Just above the company branding.
-        if data.newFeatures > 0 {
-            FeatureBadge(count: data.newFeatures, action: onFeatures)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 20)
-        }
         if let limit = data.limit {
-            LimitNotice(notice: limit).padding(.top, data.newFeatures > 0 ? 12 : 24)
+            LimitNotice(notice: limit).padding(.top, 24)
         }
     }
 
@@ -577,7 +569,6 @@ struct ParadoxPopover: View {
                 ? (monitor.syncState.lastFetchFailed ? "Reconnect" : nil)
                 : "Connect Claude account",
             limit: monitor.limitNotice,
-            newFeatures: monitor.unseenFeatures.count,
             burnAt: burn?.formatted(date: .omitted, time: .shortened),
             burnIn: burn.map(durationUntil)
         )
@@ -591,7 +582,7 @@ struct ParadoxPopover: View {
             onQuit: { NSApplication.shared.terminate(nil) },
             onConnect: { monitor.openConnectWindow() },
             onMark: { NSWorkspace.shared.open(URL(string: "https://paradoxica.co.uk")!) },
-            onFeatures: { monitor.openFeatureReport() },
+
             feedbackManualAboveFooter: true
         )
     }
@@ -703,7 +694,6 @@ func renderParadoxMockups(to folder: String) {
     var out = ParadoxPopoverData.sample
     out.percent = 100
     out.limit = LimitNoticeData(newSession: "23:30", refillIn: "48 min", wrapping: true)
-    out.newFeatures = 0
     save(ParadoxPopoverContent(data: out, variant: .classicRight), as: "limit-notice", in: dir)
     for (name, variant, face) in shots {
         Brand.titleFace = face
