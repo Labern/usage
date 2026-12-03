@@ -44,6 +44,7 @@ if [ -f "icon/AppIcon.icns" ]; then
 fi
 
 cp Resources/paradox-lockup.svg Resources/paradox-horizontal.svg "$APP/Contents/Resources/"
+cp MANUAL.md "$APP/Contents/Resources/MANUAL.md"   # the Manual, written by Labern
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

@@ -247,18 +247,46 @@ struct PanelRule: View {
 
 struct ManualPage: View {
     enum Block { case heading(String), text(String), bullets([String]), link(String, URL) }
-    /// A plain starting point; Labern writes the real text.
-    static let blocks: [Block] = [
-        .heading("The popover"),
-        .text("The wheel shows how much of your current session you have used. Beside it: when the next session starts, and how much of your weekly allowance you have used."),
-        .text("Below: your last five turns in Claude Code, and how much of the session each one used."),
-        .heading("The menu bar"),
-        .text("The pie fills as your session is used. Choose what else it shows in Settings."),
-        .heading("About"),
-        .link("paradoxica.co.uk", URL(string: "https://paradoxica.co.uk")!),
-        .text("Usage is made by [★★★★★ × PARADOX™](https://paradoxica.co.uk)."),
-        .text("[★★★★★ × PARADOX™](https://paradoxica.co.uk) is a trademark of PARADOXICA Ltd. Registered in England and Wales, company no. 17145296."),
-    ]
+    /// The Manual is MANUAL.md (Labern writes it; build_app.sh copies it into the
+    /// app). Read once; renders fall back to the file in the project folder.
+    static let document: (title: String, intro: String, blocks: [Block]) = {
+        let url = Bundle.main.url(forResource: "MANUAL", withExtension: "md") ?? URL(fileURLWithPath: "MANUAL.md")
+        return parse((try? String(contentsOf: url, encoding: .utf8)) ?? "# Manual\n")
+    }()
+    static var blocks: [Block] { document.blocks }
+
+    /// A small Markdown reader for the Manual: # title, the first paragraph as
+    /// the introduction, ## sections, paragraphs, "- " lists, and a link alone
+    /// on its line as a link button. <!-- comments --> are skipped.
+    static func parse(_ md: String) -> (title: String, intro: String, blocks: [Block]) {
+        var text = md
+        while let open = text.range(of: "<!--"), let close = text.range(of: "-->", range: open.upperBound..<text.endIndex) {
+            text.removeSubrange(open.lowerBound..<close.upperBound)
+        }
+        var title = "Manual", intro = "", blocks: [Block] = []
+        var para: [String] = [], bullets: [String] = []
+        func flush() {
+            if !bullets.isEmpty { blocks.append(.bullets(bullets)); bullets = [] }
+            guard !para.isEmpty else { return }
+            let t = para.joined(separator: " "); para = []
+            if blocks.isEmpty && intro.isEmpty { intro = t; return }
+            if let m = t.wholeMatch(of: #/\[(.+)\]\((https?://[^)\s]+)\)/#), let url = URL(string: String(m.2)) {
+                blocks.append(.link(String(m.1), url))
+            } else {
+                blocks.append(.text(t))
+            }
+        }
+        for raw in text.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { flush() }
+            else if line.hasPrefix("## ") { flush(); blocks.append(.heading(String(line.dropFirst(3)))) }
+            else if line.hasPrefix("# ") { flush(); title = String(line.dropFirst(2)) }
+            else if line.hasPrefix("- ") || line.hasPrefix("* ") { if !para.isEmpty { flush() }; bullets.append(String(line.dropFirst(2))) }
+            else { if !bullets.isEmpty { flush() }; para.append(line) }
+        }
+        flush()
+        return (title, intro, blocks)
+    }
     static var sections: [String] { blocks.compactMap { if case .heading(let t) = $0 { return t } else { return nil } } }
     static let up: CGFloat = 1.1
     static func f(_ base: CGFloat, _ w: Site.Weight = .regular) -> Font { Site.font(base * up, w) }
@@ -280,9 +308,9 @@ struct ManualPage: View {
 
     private func page(_ proxy: ScrollViewProxy) -> some View {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Manual").font(Site.font(26, .medium)).tracking(-0.5).foregroundColor(Site.head).id(Self.top)
+                    Text(Self.document.title).font(Site.font(26, .medium)).tracking(-0.5).foregroundColor(Site.head).id(Self.top)
                     PanelRule()
-                    Text("Usage shows how much of your current Claude session you have used, as a percentage.")
+                    Text(LocalizedStringKey(Self.document.intro))
                         .font(Self.f(17)).foregroundColor(Site.low).lineSpacing(4).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 680, alignment: .leading)
                     Contents(titles: Self.sections) { t in withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(t, anchor: .top) } }
                     ForEach(Array(Self.blocks.enumerated()), id: \.offset) { _, b in block(b, proxy) }
@@ -310,7 +338,7 @@ struct ManualPage: View {
                 ForEach(items, id: \.self) { i in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text("—").font(Self.f(17)).foregroundColor(Site.muted)
-                        Text(i).font(Self.f(17)).foregroundColor(Site.head).fixedSize(horizontal: false, vertical: true)
+                        Text(LocalizedStringKey(i)).font(Self.f(17)).foregroundColor(Site.head).tint(Site.head).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }.padding(.top, 10).padding(.leading, 4)
