@@ -49,6 +49,11 @@ enum AppTheme: String, Codable, CaseIterable {
 
 /// How much the popover shows. Independent of the theme: either layout
 /// works in either appearance.
+enum MenuIcon: CaseIterable, Hashable {
+    case pie, ring, off
+    var label: String { self == .pie ? "Pie" : self == .ring ? "Ring" : "Off" }
+}
+
 /// The menu bar pie's colours. Legacy: the original teal, amber and red by
 /// level. Modern: the wheel's own gradient.
 enum PieColour: String, Codable, CaseIterable {
@@ -104,6 +109,14 @@ struct AppSettings: Codable {
     var showLastTurn: Bool = false
     var showNextSession: Bool = true
     var showPieIcon: Bool = true
+    /// The menu bar icon is the ring (the wheel in miniature) instead of the pie.
+    var useRing: Bool = false
+
+    /// Settings › Menu bar › Icon: Pie | Ring | Off, stored as the two flags above.
+    var menuIcon: MenuIcon {
+        get { !showPieIcon ? .off : (useRing ? .ring : .pie) }
+        set { showPieIcon = newValue != .off; if newValue != .off { useRing = newValue == .ring } }
+    }
     var separatorStyle: SeparatorStyle = .chevron
     var launchAtLogin: Bool = true
     /// ⇧⌘N in the Claude desktop app opens a new Claude window. On by default.
@@ -129,6 +142,7 @@ struct AppSettings: Codable {
         showLastTurn = try c.decodeIfPresent(Bool.self, forKey: .showLastTurn) ?? d.showLastTurn
         showNextSession = try c.decodeIfPresent(Bool.self, forKey: .showNextSession) ?? d.showNextSession
         showPieIcon = try c.decodeIfPresent(Bool.self, forKey: .showPieIcon) ?? d.showPieIcon
+        useRing = try c.decodeIfPresent(Bool.self, forKey: .useRing) ?? d.useRing
         separatorStyle = try c.decodeIfPresent(SeparatorStyle.self, forKey: .separatorStyle) ?? d.separatorStyle
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
         newClaudeWindowShortcut = try c.decodeIfPresent(Bool.self, forKey: .newClaudeWindowShortcut) ?? d.newClaudeWindowShortcut

@@ -171,8 +171,10 @@ struct ParadoxSettingsView: View {
                 #endif
 
                 // Top to bottom in the order they read left to right in the menu bar.
-                row("Pie icon") { BrandSwitch(isOn: bind(\.showPieIcon), label: "Pie icon") }
-                if settings.showPieIcon {
+                row("Icon") {
+                    BrandSegment(options: MenuIcon.allCases, label: { $0.label }, selection: bind(\.menuIcon))
+                }
+                if settings.menuIcon == .pie {
                     row("Pie colour") {
                         BrandSegment(options: PieColour.allCases, label: { $0.label }, selection: bind(\.pieColour))
                     }

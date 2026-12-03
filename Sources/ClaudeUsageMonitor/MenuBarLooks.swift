@@ -38,7 +38,7 @@ struct MenuBarContent {
     static func make(look: MenuBarLook, settings: AppSettings, percent: Double, resetsAt: Date?, classicTitle: String) -> MenuBarContent {
         let pct = String(format: "%.0f%%", percent)
         let time = resetsAt?.formatted(date: .omitted, time: .shortened)
-        let pie: Icon = settings.showPieIcon ? .pie : .none
+        let pie: Icon = settings.showPieIcon ? (settings.useRing ? .ring : .pie) : .none
         switch look {
         case .classic:
             return MenuBarContent(icon: pie, pieces: [MenuBarPiece(text: classicTitle, weight: .system)])

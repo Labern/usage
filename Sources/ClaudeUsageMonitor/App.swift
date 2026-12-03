@@ -1143,7 +1143,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.attributedTitle = content.attributedTitle
             return
         }
-        button.image = showIcon ? renderPieIconImage(percent: sharedMonitor.estimatedPercent, trailingGap: 1) : nil
+        button.image = !showIcon ? nil : settings.useRing
+            ? renderRingImage(percent: sharedMonitor.estimatedPercent)
+            : renderPieIconImage(percent: sharedMonitor.estimatedPercent, trailingGap: 1)
         button.title = showIcon
             ? menuBarSeparator(settings.separatorStyle) + sharedMonitor.menuBarText
             : sharedMonitor.menuBarText
