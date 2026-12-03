@@ -190,10 +190,10 @@ popover show/close (`NSApp.activate(ignoringOtherApps: true)` on show).
 ## Personal vs production builds (2026-12-03)
 
 - `./build_app.sh` = **personal** (development) build, compiled with `-DPERSONAL_BUILD`, installed to /Applications.
-  Only this build has: ⇧⌘N new Claude window (Accessibility + writing Claude's preferences — forbidden in the
+  Only this build has: ~~⇧⌘N new Claude window~~ (moved out of Usage entirely, 2026-12-03, see below) (Accessibility + writing Claude's preferences — forbidden in the
   App Store sandbox), the phone-dashboard server on port 8731 (answers the LAN; its debug routes now answer
-  only 127.0.0.1), the `--open-manual/--open-feedback/--open-settings` test switches, and the temporary
-  DEBUG · MENU BAR LOOK picker in Settings. Labern: ⇧⌘N must never be removed, and never be in a published build.
+  only 127.0.0.1), the `--open-manual/--open-feedback/--open-settings` test switches, and ~~the temporary
+  DEBUG · MENU BAR LOOK picker in Settings~~ (replaced by Presets for everyone, 2026-12-03), plus the loopback-only `/api/debug-usage-raw`, `/api/debug-cookies`, `/api/debug-sniff`. Labern: ⇧⌘N must never be removed, and never be in a published build.
 - `./build_app.sh --production` = what customers get: none of the above is compiled in (verified with
   `strings` — no "New Session in New Window", no "claudefordesktop"). Signed into `dist/Usage.app`, not
   installed. Ship with `mac-release dist/Usage.app --out dist`.
@@ -213,3 +213,63 @@ It lives on as a separate personal helper, `~/Desktop/Clean/claude-new-window/` 
 LaunchAgent, bundle id com.labern.claude-new-window). Usage therefore needs no Accessibility permission, which
 also simplifies the App Store version. Old settings files with `newClaudeWindowShortcut` still load (unknown
 keys are ignored).
+
+## Session 2026-12-03 — settings, CPU, menu bar presets, resets & credits
+
+### How it works now (non-obvious)
+- **Scanning is event-driven:** FSEvents (file events, 0.5 s latency) on `~/.claude/projects`, plus a 300 s
+  safety-net scan. Read offsets persist in `~/Library/Application Support/ClaudeUsageMonitor/scan-offsets.json`;
+  the first scan after launch *seeds* Recent Turns without counting their cost again. Before this, launch
+  re-read ~619 MB and idle CPU sat at 3–12%; now idle is 0.0% (measured with `top`). He treats >1% idle as a bug.
+- **Menu bar icon is cached** (`cachedIcon`); re-render only when percent/look/colour changes.
+- **Settings window sizing:** measure off-screen with
+  `NSHostingView(rootView: LiveSettingsView(monitor:, scrolls: false)).fittingSize`, debounced 60 ms on
+  `monitor.$settings`; `hosting.sizingOptions = []`, `safeAreaRegions = []`, `window.setFrame` (not
+  setContentSize); clamp to the screen and let the page scroll. Measuring *inside* the live window caused a
+  resize loop (1028↔1076 pt at 100% CPU). Closes on Esc, ×, and app resign-active. Floating level.
+- **Feedback/Manual windows** must be `.floating` too (Settings and the popover are), placed left of Settings
+  or centred — otherwise they open underneath.
+- **Menu bar looks** (`MenuBarLooks.swift`): every look is built from `menuBarText` split by the separator, so
+  the Percentage / Last turn / Next session toggles apply to all looks. Presets = look + sensible toggles
+  (`AppSettings.apply(preset:)`): Original, Two Tone, Compact, Two Tone Alternate, Ultra Minimalist.
+- **Pie colour:** Legacy (thresholds) | Solid (one colour = `WheelPalette` at the tip, default) | Gradient
+  (per-pixel conic via `WheelPalette.fillConic`). The Ring icon always uses the gradient.
+  `drawConicGradient` is unavailable on macOS — hence per-pixel bitmaps.
+- **Limit resets & credits:** `/api/organizations/{org}/usage?cedar_ember=1` (the query flag is what
+  claude.ai/settings/usage sends; without it `cedar_ember` is null). Resets = `cedar_ember.grants[]`
+  (`resets_left`, `ends_at`, `paused`, `clears`, `gives_back_weekly`): full reset clears `seven_day`; model
+  ("Fable") resets give back weekly instead. Credits = `spend` (`used`/`limit` in minor units + exponent,
+  `enabled`, `balance`). Also seen: `/prepaid/credits`, `/prepaid/bundles`, `/overage_credit_grant`. Parsers
+  in `UsageCore/ResetsCredits.swift`; Sentinel check `usage-api-resets`. Most other codenamed top-level keys
+  (amber_*, tangelo, …) are null for him.
+- **Finding hidden endpoints:** personal build `curl 127.0.0.1:8731/api/debug-sniff` loads
+  claude.ai/settings/usage in a hidden WKWebView (Usage's own sign-in), wraps `fetch`, returns every `/api/`
+  call + 4 KB of each body and the page's reset/credit lines. curl to claude.ai directly gets 403 (Cloudflare).
+
+### Gotchas & fixes
+- `parseUsageDate` failed on whole-second times (`2026-12-10T22:00:00+00:00`); now falls back to
+  `.withInternetDateTime`. The resets' `ends_at` comes that way.
+- `ImageRenderer` (`Usage --render <dir>`) can't draw NSViewRepresentable (renders a yellow ⃠ box — the size
+  slider) or ScrollView, hence `LiveSettingsView(scrolls: false)` for renders.
+- Build in `$TMPDIR/usage-build`: iCloud xattrs on ~/Desktop break codesign ("resource fork, Finder
+  information, or similar detritus").
+- UI checks: **never** osascript/AX/screencapture (prompts him). Window bounds without permission:
+  `CGWindowListCopyWindowInfo`; CPU: `top`/`sample`; visuals: the renderer.
+
+### Design decisions this session (see DESIGN.md for the full spec)
+- Choices are **underline words** (segmented hairline rolled back live: "looks terrible here"); on/off is
+  **On | Off** words (capsule switch hated). Controls in one right-hand column.
+- Presets: **two-column grid of dot + word cells, full width** ("a column of two, like it was before"); two
+  right-aligned lines were "hideous".
+- "Predicted token burn at" — exact wording, not "Runs out at".
+- "New in Claude Code" watcher removed forever.
+- Feedback/Manual live in the Settings title row (right, clear of the ×), not in the popover.
+- Every ★★★★★ × PARADOX™ mark is a link (pointing hand + hover dim) — keep/undo still his call.
+- Resets N + Credits X/Y under Weekly/Top Model; Settings › Developer › Developer mode (on by default).
+- Ideas parked by him: "Time to take a rest?" at 100% (maybe, as a joke); user-picked wheel colours.
+
+### Open items
+- Out-of-usage bar doesn't yet mention an available reset. Encrypt local usage history on disk. App Store
+  version (sandbox, folder access, listing, "not affiliated" line, real bundle id). Final menu bar look pick.
+- Org move to github.com/PARADOXICALtd: plan done in a separate session; first five (Usage, Focus, Combray,
+  hub, PARADOX HQ/OS) await his "go"; Combray must stop pulling updates from GitHub before going private.
