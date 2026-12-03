@@ -15,13 +15,19 @@ Usage shows how much of your current Claude session you have used, as a percenta
 
 ## The popover
 
-The wheel shows how much of your current session you have used. Beside it: when the next session starts, and how much of your weekly allowance you have used.
+The wheel shows how much of your session you have used. Beside it: when the next session starts, when you are predicted to run out, your weekly use, and how many Reset Tokens you have.
 
 Below: your last five turns in Claude Code, and how much of the session each one used.
 
+Choose what it shows in Settings › Details.
+
 ## The menu bar
 
-The pie fills as your session is used. Choose what else it shows in Settings.
+The pie fills as your session is used. Pick a preset in Settings › Menu bar, or set each part yourself.
+
+## When you run out
+
+A white bar tells you when your tokens refill. If you have Reset Tokens, it says so: click it to use one on claude.ai.
 
 ## About
 
