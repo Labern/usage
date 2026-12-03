@@ -1027,6 +1027,7 @@ struct MenuContentView: View {
                 }
                 .buttonStyle(.plain)
                 .help("paradoxica.co.uk")
+                .markLink()
             }
             .padding(20)
         }

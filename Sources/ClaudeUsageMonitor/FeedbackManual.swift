@@ -256,8 +256,8 @@ struct ManualPage: View {
         .text("The pie fills as your session is used. Choose what else it shows in Settings."),
         .heading("About"),
         .link("paradoxica.co.uk", URL(string: "https://paradoxica.co.uk")!),
-        .text("Usage is made by ★★★★★ × PARADOX™."),
-        .text("★★★★★ × PARADOX™ is a trademark of PARADOXICA Ltd. Registered in England and Wales, company no. 17145296."),
+        .text("Usage is made by [★★★★★ × PARADOX™](https://paradoxica.co.uk)."),
+        .text("[★★★★★ × PARADOX™](https://paradoxica.co.uk) is a trademark of PARADOXICA Ltd. Registered in England and Wales, company no. 17145296."),
     ]
     static var sections: [String] { blocks.compactMap { if case .heading(let t) = $0 { return t } else { return nil } } }
     static let up: CGFloat = 1.1
@@ -302,7 +302,8 @@ struct ManualPage: View {
             }.frame(maxWidth: 680).padding(.top, 34).padding(.bottom, 2).id(t)
             HeadingRule().frame(maxWidth: 680).padding(.top, 6).padding(.bottom, 4)
         case .text(let t):
-            Text(t).font(Self.f(17)).foregroundColor(Site.low).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+            // Markdown, so the ★★★★★ × PARADOX™ mark is a link to the site.
+            Text(LocalizedStringKey(t)).font(Self.f(17)).foregroundColor(Site.low).tint(Site.head).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 680, alignment: .leading).padding(.top, 10)
         case .bullets(let items):
             VStack(alignment: .leading, spacing: 6) {

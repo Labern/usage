@@ -351,6 +351,7 @@ struct ParadoxPopoverContent: View {
                     }
                     .buttonStyle(.plain)
                     .help("paradoxica.co.uk")
+            .markLink()
                     Spacer()
                     settingsAndQuit
                 }
@@ -370,6 +371,7 @@ struct ParadoxPopoverContent: View {
                 }
                 .buttonStyle(.plain)
                 .help("paradoxica.co.uk")
+            .markLink()
                 .padding(.top, 16)
             } else {
                 Button(action: onMark) {
@@ -382,6 +384,7 @@ struct ParadoxPopoverContent: View {
                 }
                 .buttonStyle(.plain)
                 .help("paradoxica.co.uk")
+            .markLink()
                 .padding(.top, 16)
             }
         }
@@ -472,6 +475,7 @@ struct ParadoxPopoverContent: View {
             }
             .buttonStyle(.plain)
             .help("paradoxica.co.uk")
+            .markLink()
             .padding(.top, 22)
         }
     }
@@ -509,6 +513,7 @@ struct ParadoxPopoverContent: View {
             }
             .buttonStyle(.plain)
             .help("paradoxica.co.uk")
+            .markLink()
             .padding(.top, 20)
         }
     }
@@ -528,6 +533,7 @@ struct ParadoxPopoverContent: View {
             }
             .buttonStyle(.plain)
             .help("paradoxica.co.uk")
+            .markLink()
             .padding(.top, 44)
         }
     }
@@ -755,4 +761,24 @@ private struct ScaleLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: .unspecified)
     }
+}
+
+// MARK: - The mark as a link
+
+/// Every ★★★★★ × PARADOX™ is a link: a pointing hand, and a slight dim under
+/// the pointer, so it reads as clickable before it's clicked.
+private struct MarkLink: ViewModifier {
+    @State private var hover = false
+    func body(content: Content) -> some View {
+        content
+            .opacity(hover ? 0.7 : 1)
+            .onHover { inside in
+                withAnimation(.easeOut(duration: 0.15)) { hover = inside }
+                if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+            }
+    }
+}
+
+extension View {
+    func markLink() -> some View { modifier(MarkLink()) }
 }
