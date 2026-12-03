@@ -160,7 +160,8 @@ Width 420 pt, black ground, padding 28 sides, 26 top, 30 bottom.
   Startup (proposed: Alerts).
 - Every row: label (13, white) and optional detail beneath (11, grey) on the left; its control on the right
   edge, so the controls form one column.
-- **Choices: segmented hairline** (2026-12-03, "absolutely brilliant"): one 1 pt grey hairline box, a hairline
+- **Choices: underline** (the segmented hairline was tried live and rolled back the same day, "it looks
+  terrible here"). ~~Segmented hairline~~ (2026-12-03, "absolutely brilliant" as a mock-up): one 1 pt grey hairline box, a hairline
   between cells, every cell 76 pt wide × 28 pt, the chosen cell solid white with black type, sliding to a new
   choice. Equal cells make every control line up down the right edge. (Underline kept in code to switch back.)
 - ~~Text choices (Theme, Layout, Separator): plain words, the chosen one white with a 1 pt white line

@@ -16,7 +16,7 @@ import UsageCore
 enum ChoiceLook { case segmented, underline }
 
 struct BrandSegment<T: Hashable>: View {
-    static var look: ChoiceLook { .segmented }
+    static var look: ChoiceLook { .underline }   // segmented rolled back, 2026-12-03
     /// Every cell is this wide, so controls line up down the right edge and
     /// their dividers fall in the same columns row after row.
     static var cellWidth: CGFloat { 76 }
@@ -178,11 +178,14 @@ struct ParadoxSettingsView: View {
             }
 
             section("Appearance") {
-                // Legacy | Minimalist, and under it, only for Minimalist: Standard | Centred.
-                BrandSegment(options: AppStyle.allCases, label: { $0.label }, selection: styleBinding)
+                // Controls on the right, like every other row.
+                row("Style") {
+                    BrandSegment(options: AppStyle.allCases, label: { $0.label }, selection: styleBinding)
+                }
                 if AppStyle(settings.layout) == .minimalist {
-                    BrandSegment(options: MinimalLayout.allCases, label: { $0.label }, selection: minimalBinding, size: 13)
-                        .transition(.opacity)
+                    row("Layout") {
+                        BrandSegment(options: MinimalLayout.allCases, label: { $0.label }, selection: minimalBinding)
+                    }
                 }
                 row("Size") { TextScaleSlider(scale: bind(\.textScale), compact: true) }
                 if settings.layout == .paradoxCentred {      // Model Usage is a Centred-only choice
