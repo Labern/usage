@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import AppKit
 import Foundation
 import ServiceManagement
@@ -694,6 +695,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     /// The window follows the page's height, keeping its top edge where it is,
     /// so rows appearing or going (Pie colour, Model Usage) never move the page.
+    private var settingsWatch: AnyCancellable?
+
+    /// The page's natural height, drawn off-screen: independent of the window.
+    static func pageHeight(_ monitor: UsageMonitor) -> CGFloat {
+        MainActor.assumeIsolated {
+            ImageRenderer(content: LiveSettingsView(monitor: monitor).environment(\.colorScheme, .dark)).nsImage?.size.height ?? 0
+        }
+    }
+
     private func fit(height: CGFloat) {
         guard let window, height > 0, abs(window.frame.height - height) > 0.5 else { return }
         var f = window.frame
@@ -713,8 +723,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         }
         let hosting = NSHostingController(rootView: LiveSettingsView(
             monitor: monitor,
-            onClose: { [weak self] in self?.window?.close() },
-            onHeight: { [weak self] h in DispatchQueue.main.async { self?.fit(height: h) } }))
+            onClose: { [weak self] in self?.window?.close() }))
+        // When a setting changes (rows may appear or go), measure the page
+        // off-screen and fit the window to it. Measuring inside the window made a
+        // loop: each resize changed the measurement, which resized it again.
+        settingsWatch = monitor.$settings
+            .map { _ in () }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.fit(height: Self.pageHeight(monitor)) }
         hosting.sizingOptions = []
         if #available(macOS 13.3, *) { hosting.safeAreaRegions = [] }  // no hidden-title-bar inset: the page is the window
         let window = EscClosingWindow(contentViewController: hosting)
