@@ -29,10 +29,13 @@ public struct LimitEvent: Equatable {
 }
 
 public func parseLimitEvent(fromLine line: String, sessionPath: String = "") -> LimitEvent? {
-    // Cheap test first: the launch scan reads hundreds of MB of history.
-    guard line.contains("usageLimitNote") || line.contains("usage_limit_reached"),
-          let data = line.data(using: .utf8),
-          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+    JSONL.withBytes(line) { parseLimitEvent(fromBytes: $0, sessionPath: sessionPath) }
+}
+
+public func parseLimitEvent(fromBytes line: UnsafeRawBufferPointer, sessionPath: String = "") -> LimitEvent? {
+    // Cheap byte test first: the launch scan reads hundreds of MB of history.
+    guard JSONL.contains(line, JSONL.limitNote) || JSONL.contains(line, JSONL.limitReached),
+          let obj = JSONL.object(line) else { return nil }
     let timestamp = (obj["timestamp"] as? String).flatMap(parseUsageDate) ?? Date()
 
     if obj["usageLimitNote"] as? String == "release" {

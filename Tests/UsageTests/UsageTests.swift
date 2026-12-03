@@ -505,3 +505,53 @@ final class ResetsCreditsTests: XCTestCase {
         XCTAssertEqual(c.summary, "£11.50/£50")
     }
 }
+
+
+final class LineScanTests: XCTestCase {
+    func testForEachLineLeavesHalfWrittenLine() {
+        let data = Data("a\n\nbc\npartial".utf8)
+        var lines: [String] = []
+        let consumed = JSONL.forEachLine(in: data) { lines.append(String(decoding: $0, as: UTF8.self)) }
+        XCTAssertEqual(lines, ["a", "bc"])
+        XCTAssertEqual(consumed, 6)                     // "a\n\nbc\n": "partial" waits for its newline
+        var rest: [String] = []
+        XCTAssertEqual(JSONL.forEachLine(in: data, from: consumed) { rest.append(String(decoding: $0, as: UTF8.self)) }, 0)
+        XCTAssertTrue(rest.isEmpty)
+    }
+
+    func testBytesAndStringParseTheSame() {
+        let line = #"{"type":"assistant","timestamp":"2026-12-03T09:00:00.123Z","message":{"id":"m1","model":"claude-opus-5-5","usage":{"input_tokens":10,"output_tokens":20,"cache_read_input_tokens":30}}}"#
+        let a = parseTurnUsage(fromLine: line)
+        let b = JSONL.withBytes(line) { parseTurnUsage(fromBytes: $0) }
+        XCTAssertNotNil(a)
+        XCTAssertEqual(a?.id, b?.id)
+        XCTAssertEqual(a?.cacheRead, 30)
+        XCTAssertEqual(a?.timestamp, b?.timestamp)
+        XCTAssertNil(parseTurnUsage(fromLine: #"{"type":"user","message":{"content":"usage"}}"#))
+    }
+
+    func testContains() {
+        JSONL.withBytes("xx\"usage\"yy") { XCTAssertTrue(JSONL.contains($0, Array("\"usage\"".utf8))) }
+        JSONL.withBytes("") { XCTAssertFalse(JSONL.contains($0, Array("a".utf8))) }
+    }
+}
+
+
+final class FastDateTests: XCTestCase {
+    /// The hand-written parser must agree with Foundation's formatters to the microsecond.
+    func testMatchesFoundation() {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = ISO8601DateFormatter()
+        for s in ["2026-06-18T00:37:42.925Z", "2024-02-29T23:59:59.001Z", "1999-12-31T00:00:00.5Z"] {
+            XCTAssertEqual(parseUsageDate(s)!.timeIntervalSince1970, iso.date(from: s)!.timeIntervalSince1970, accuracy: 1e-6, s)
+        }
+        for s in ["2026-12-10T22:00:00+00:00", "2026-12-03T09:00:00Z", "2026-03-29T01:30:00+05:30", "2026-01-01T00:00:00-08:00"] {
+            XCTAssertEqual(parseUsageDate(s)!.timeIntervalSince1970, plain.date(from: s)!.timeIntervalSince1970, accuracy: 1e-6, s)
+        }
+        let micro = parseUsageDate("2026-06-18T03:39:59.404516+00:00")!
+        XCTAssertEqual(micro.timeIntervalSince1970, plain.date(from: "2026-06-18T03:39:59+00:00")!.timeIntervalSince1970 + 0.404516, accuracy: 1e-6)
+        XCTAssertNil(parseUsageDate("not a date"))
+        XCTAssertNil(parseUsageDate("2026-13-01T00:00:00Z"))
+    }
+}

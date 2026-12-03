@@ -273,3 +273,14 @@ keys are ignored).
   version (sandbox, folder access, listing, "not affiliated" line, real bundle id). Final menu bar look pick.
 - Org move to github.com/PARADOXICALtd: plan done in a separate session; first five (Usage, Focus, Combray,
   hub, PARADOX HQ/OS) await his "go"; Combray must stop pulling updates from GitHub before going private.
+
+## Performance pass (2026-12-03)
+Measured before → after on 730 MB of transcripts (67 files):
+- Launch: 10+ s CPU, 774 MB peak → 0.35 s, 56 MB (no cache: 3.8 s, 272 MB peak, most of it mapped file pages macOS can drop). Idle: 0–2.5% CPU, 22 MB.
+- **Cause 1:** Insights read every transcript into a Swift String at every launch, split it, copied every line and searched each with `String.contains` (Unicode-aware, character by character). **Fix:** `UsageCore/LineScan.swift`: files are mapped, lines are found with `memchr`, filters use `memmem` on raw bytes, and only candidate lines (~2%) are decoded. Insights keeps per-file totals in `insights-cache.json` (0600, token counts only), keyed by size and date, so only changed files are read again.
+- **Cause 2:** `parseUsageDate` built two or three ICU formatters per call (17k turns). **Fix:** a hand parser for the ISO 8601 shape, with shared formatters as fallback. `FastDateTests` checks it against Foundation to the microsecond.
+- **Cause 3:** the tailer sent each turn to the main thread separately and re-sorted the recent list every time. **Fix:** `read(_:from:)` batches per file.
+- **Bug fixed along the way:** the tailer used to move its read position to the end of the file even when the last line was half written, so a turn written mid-read was lost. It now stops at the last newline.
+- The menu bar button is only set when its image or title actually changes, and refreshes from bursts of changes are merged into one. The turn "pulse" spin runs only when the icon is the pie, and is skipped under Reduce Motion. Before, it flashed a pie even with the Ring or Off chosen.
+- Still known: `memmem` is the remaining cold-start cost (~0.7 s); the Legacy popover's teal dot uses a SwiftUI `repeatForever` while the popover is open (Legacy look only).
+- Measure with `$TMPDIR/measure-usage.sh cold|warm` (kill, launch, 8 s of RSS + CPU time), then `top -l 6 -s 3 -pid <pid> -stats pid,cpu,mem`.

@@ -75,11 +75,15 @@ public struct TurnUsage: Identifiable {
 /// message carrying a `usage` block. Shared by live tailing and full-history
 /// analysis (Insights) so both read usage data identically.
 public func parseTurnUsage(fromLine line: String, sessionPath: String = "") -> TurnUsage? {
-    // Cheap test first: only assistant lines with a usage block can be a turn.
-    // Most lines (and all the big ones) are skipped without being decoded.
-    guard line.contains("\"usage\""), line.contains("\"assistant\""),
-          let data = line.data(using: .utf8),
-          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+    JSONL.withBytes(line) { parseTurnUsage(fromBytes: $0, sessionPath: sessionPath) }
+}
+
+/// The same, straight from a line's bytes (see LineScan.swift).
+public func parseTurnUsage(fromBytes line: UnsafeRawBufferPointer, sessionPath: String = "") -> TurnUsage? {
+    // Cheap byte test first: only assistant lines with a usage block can be a
+    // turn. Most lines (and all the big ones) are skipped without being decoded.
+    guard JSONL.contains(line, JSONL.usageKey), JSONL.contains(line, JSONL.assistant),
+          let obj = JSONL.object(line),
           (obj["type"] as? String) == "assistant",
           let message = obj["message"] as? [String: Any],
           let usage = message["usage"] as? [String: Any],

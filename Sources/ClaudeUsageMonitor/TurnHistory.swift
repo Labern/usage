@@ -59,15 +59,13 @@ final class TurnHistoryAnalyzer: ObservableObject {
                    let modDate = attrs[.modificationDate] as? Date, modDate < cutoff {
                     continue
                 }
-                guard let content = try? String(contentsOf: file, encoding: .utf8) else { continue }
+                guard let data = JSONL.mapped(file) else { continue }
                 var seenIDs = Set<String>()
-                for line in content.split(separator: "\n") {
-                    if line.contains("\"type\":\"assistant\"") { assistantLines += 1 }
-                    guard let turn = parseTurnUsage(fromLine: String(line), sessionPath: file.path) else { continue }
+                JSONL.forEachLine(in: data) { line in
+                    if JSONL.isAssistantLine(line) { assistantLines += 1 }
+                    guard let turn = parseTurnUsage(fromBytes: line, sessionPath: file.path) else { return }
                     parsedLines += 1
-                    guard turn.timestamp >= cutoff else { continue }
-                    guard !seenIDs.contains(turn.id) else { continue }
-                    seenIDs.insert(turn.id)
+                    guard turn.timestamp >= cutoff, seenIDs.insert(turn.id).inserted else { return }
                     results.append(TurnHistoryEntry(
                         id: turn.id, timestamp: turn.timestamp, projectLabel: label, model: turn.model,
                         weightedCost: turn.weightedCost, freshTokens: turn.freshTokens,

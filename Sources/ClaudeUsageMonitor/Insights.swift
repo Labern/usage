@@ -15,7 +15,7 @@ final class InsightsAnalyzer: ObservableObject {
 
     func refresh(weeklyPercent: Double?, sessionPercent: Double? = nil, sessionResetsAt: Date? = nil) {
         isLoading = true
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .utility).async {
             let summaries = self.scanAllSessions()
             let generated = generateInsights(
                 sessions: summaries, weeklyPercent: weeklyPercent,
@@ -29,51 +29,77 @@ final class InsightsAnalyzer: ObservableObject {
         }
     }
 
+    /// One transcript's totals, kept on disk with the size and date they were
+    /// read at, so a rescan only reads files that changed. Token counts and
+    /// paths only (no transcript text); stays on this Mac.
+    private struct Cached: Codable {
+        var size: Int, modified: Date
+        var turns: Int, cost: Double, fresh: Int, cacheRead: Int
+        var first: Date, last: Date
+    }
+    private static let cacheURL: URL = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ClaudeUsageMonitor")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("insights-cache.json")
+    }()
+    private let cacheLock = NSLock()
+
     private func scanAllSessions() -> [SessionSummary] {
+        cacheLock.lock(); defer { cacheLock.unlock() }
         guard let projectDirs = try? FileManager.default.contentsOfDirectory(
             at: projectsDir, includingPropertiesForKeys: nil
         ) else { return [] }
 
+        let old = (try? Data(contentsOf: Self.cacheURL))
+            .flatMap { try? JSONDecoder().decode([String: Cached].self, from: $0) } ?? [:]
+        var cache: [String: Cached] = [:]
         var summaries: [SessionSummary] = []
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
 
         for projectDir in projectDirs {
             guard projectDir.hasDirectoryPath else { continue }
             let label = humanizeProjectLabel(fromDirectoryName: projectDir.lastPathComponent)
             guard let files = try? FileManager.default.contentsOfDirectory(
-                at: projectDir, includingPropertiesForKeys: nil
+                at: projectDir, includingPropertiesForKeys: keys
             ) else { continue }
 
             for file in files where file.pathExtension == "jsonl" {
-                guard let content = try? String(contentsOf: file, encoding: .utf8) else { continue }
-                var turnCount = 0
-                var totalCost = 0.0
-                var freshTokens = 0
-                var cacheReadTokens = 0
-                var first = Date.distantFuture
-                var last = Date.distantPast
-                var seenIDs = Set<String>()
-
-                for line in content.split(separator: "\n") {
-                    guard let turn = parseTurnUsage(fromLine: String(line), sessionPath: file.path) else { continue }
-                    guard !seenIDs.contains(turn.id) else { continue }
-                    seenIDs.insert(turn.id)
-                    turnCount += 1
-                    totalCost += turn.weightedCost
-                    freshTokens += turn.freshTokens
-                    cacheReadTokens += turn.cacheRead
-                    if turn.timestamp < first { first = turn.timestamp }
-                    if turn.timestamp > last { last = turn.timestamp }
+                let rv = try? file.resourceValues(forKeys: Set(keys))
+                let size = rv?.fileSize ?? -1, modified = rv?.contentModificationDate ?? .distantPast
+                var entry: Cached
+                if let hit = old[file.path], hit.size == size, hit.modified == modified {
+                    entry = hit
+                } else {
+                    guard let data = JSONL.mapped(file) else { continue }
+                    entry = Cached(size: size, modified: modified, turns: 0, cost: 0, fresh: 0, cacheRead: 0,
+                                   first: .distantFuture, last: .distantPast)
+                    var seenIDs = Set<String>()
+                    JSONL.forEachLine(in: data) { line in
+                        guard let turn = parseTurnUsage(fromBytes: line, sessionPath: file.path),
+                              seenIDs.insert(turn.id).inserted else { return }
+                        entry.turns += 1
+                        entry.cost += turn.weightedCost
+                        entry.fresh += turn.freshTokens
+                        entry.cacheRead += turn.cacheRead
+                        entry.first = min(entry.first, turn.timestamp)
+                        entry.last = max(entry.last, turn.timestamp)
+                    }
                 }
-
-                guard turnCount > 0 else { continue }
+                cache[file.path] = entry
+                guard entry.turns > 0 else { continue }
                 summaries.append(SessionSummary(
-                    id: file.path, label: label, turnCount: turnCount,
-                    totalWeightedCost: totalCost, freshTokens: freshTokens,
-                    cacheReadTokens: cacheReadTokens, firstTimestamp: first, lastTimestamp: last
+                    id: file.path, label: label, turnCount: entry.turns,
+                    totalWeightedCost: entry.cost, freshTokens: entry.fresh,
+                    cacheReadTokens: entry.cacheRead, firstTimestamp: entry.first, lastTimestamp: entry.last
                 ))
             }
         }
 
+        if let data = try? JSONEncoder().encode(cache) {
+            try? data.write(to: Self.cacheURL, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.cacheURL.path)
+        }
         return summaries.sorted { $0.lastTimestamp > $1.lastTimestamp }
     }
 }

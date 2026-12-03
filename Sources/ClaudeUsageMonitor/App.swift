@@ -150,7 +150,7 @@ final class UsageMonitor: ObservableObject {
     /// fileOffsets and seenMessageIDs are touched only on scanQueue — all
     /// transcript reading (including the full-history launch scan, which can
     /// be hundreds of MB) happens there so the main thread never blocks on
-    /// file I/O. UI state is still mutated on main inside processLine.
+    /// file I/O. UI state is still mutated on main, from read(_:from:).
     private var fileOffsets: [String: UInt64] = [:]
     private var seenMessageIDs = Set<String>()
     private let scanQueue = DispatchQueue(label: "UsageMonitor.transcriptScan", qos: .utility)
@@ -405,7 +405,7 @@ final class UsageMonitor: ObservableObject {
             lastTurnPercentImpact = nil
         }
         // delta == 0.0: same integer percent as before — API hasn't ticked yet.
-        // Leave lastTurnPercentImpact at the calibrated estimate set in processLine.
+        // Leave lastTurnPercentImpact at the calibrated estimate set in read(_:from:).
 
         syncState.sessionPercent = sessionPercent
         syncState.sessionResetsAt = newSessionResets
@@ -488,15 +488,11 @@ final class UsageMonitor: ObservableObject {
             ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
         }.prefix(6)
         for url in newest {
-            guard let h = try? FileHandle(forReadingFrom: url) else { continue }
-            defer { try? h.close() }
-            let end = (try? h.seekToEnd()) ?? 0
-            let start = end > 400_000 ? end - 400_000 : 0
-            try? h.seek(toOffset: start)
-            guard let text = String(data: h.readDataToEndOfFile(), encoding: .utf8) else { continue }
-            for line in text.split(separator: "\n").dropFirst(start > 0 ? 1 : 0) {
-                processLine(String(line), sessionPath: url.path, seeding: true)
-            }
+            guard let data = JSONL.mapped(url) else { continue }
+            // The last 400 KB is plenty for ten recent turns. Skip the first, cut-off line.
+            var start = max(0, data.count - 400_000)
+            if start > 0, let nl = data[start...].firstIndex(of: 0x0A) { start = nl + 1 }
+            read(data, from: start, sessionPath: url.path, seeding: true)
         }
     }
 
@@ -539,54 +535,55 @@ final class UsageMonitor: ObservableObject {
 
     private func tail(_ url: URL) {
         let path = url.path
-        guard let fileHandle = try? FileHandle(forReadingFrom: url) else { return }
-        defer { try? fileHandle.close() }
-
-        let currentOffset = fileOffsets[path] ?? 0
-        guard let size = try? fileHandle.seekToEnd(), size > currentOffset else {
-            fileOffsets[path] = (try? fileHandle.seekToEnd()) ?? currentOffset
-            return
-        }
-        try? fileHandle.seek(toOffset: currentOffset)
-        let newData = fileHandle.readDataToEndOfFile()
-        fileOffsets[path] = size
-
-        guard let text = String(data: newData, encoding: .utf8) else { return }
-        for line in text.split(separator: "\n") {
-            processLine(String(line), sessionPath: path)
-        }
+        guard let data = JSONL.mapped(url) else { return }
+        let size = UInt64(data.count)
+        var offset = fileOffsets[path] ?? 0
+        if offset > size { offset = 0 }            // replaced or truncated: read it afresh
+        guard size > offset else { return }
+        let consumed = read(data, from: Int(offset), sessionPath: path, seeding: false)
+        fileOffsets[path] = offset + UInt64(consumed)   // a half-written last line waits for the next read
     }
 
-    private func processLine(_ line: String, sessionPath: String, seeding: Bool = false) {
-        if let event = parseLimitEvent(fromLine: line, sessionPath: sessionPath) {
-            DispatchQueue.main.async {
-                if self.limitEvent == nil || event.timestamp >= self.limitEvent!.timestamp { self.limitEvent = event }
+    /// Scan queue. Reads every complete line from `start`, then hands the new
+    /// turns to the main thread in one go (not one hop and re-sort per turn).
+    @discardableResult
+    private func read(_ data: Data, from start: Int, sessionPath: String, seeding: Bool) -> Int {
+        var turns: [TurnUsage] = []
+        var limit: LimitEvent?
+        let consumed = JSONL.forEachLine(in: data, from: start) { line in
+            if let event = parseLimitEvent(fromBytes: line, sessionPath: sessionPath),
+               limit == nil || event.timestamp >= limit!.timestamp { limit = event }
+            if let turn = parseTurnUsage(fromBytes: line, sessionPath: sessionPath),
+               !seenMessageIDs.contains(turn.id) {
+                seenMessageIDs.insert(turn.id)
+                turns.append(turn)
             }
         }
-        guard let turn = parseTurnUsage(fromLine: line, sessionPath: sessionPath) else { return }
-
-        guard !seenMessageIDs.contains(turn.id) else { return }
-        seenMessageIDs.insert(turn.id)
-        if !seeding { scanTurnCount += 1 }
+        if !seeding { scanTurnCount += turns.count }
+        guard !turns.isEmpty || limit != nil else { return consumed }
 
         DispatchQueue.main.async {
-            if !seeding {   // seeded turns were already counted by an earlier run
-                self.turnCount += 1
-                self.syncState.accumulatedWeightedCost += turn.weightedCost
+            if let event = limit, self.limitEvent == nil || event.timestamp >= self.limitEvent!.timestamp {
+                self.limitEvent = event
             }
-            self.recentTurns.append(turn)
-            self.recentTurns.sort { $0.timestamp > $1.timestamp }
-            if self.recentTurns.count > 10 { self.recentTurns = Array(self.recentTurns.prefix(10)) }
+            guard !turns.isEmpty else { return }
+            if !seeding {   // seeded turns were already counted by an earlier run
+                self.turnCount += turns.count
+                self.syncState.accumulatedWeightedCost += turns.reduce(0) { $0 + $1.weightedCost }
+            }
+            self.recentTurns = Array((self.recentTurns + turns).sorted { $0.timestamp > $1.timestamp }.prefix(10))
 
             // Only update lastTurn and per-turn impact when this is the chronologically newest turn.
-            if self.lastTurn == nil || turn.timestamp >= self.lastTurn!.timestamp {
-                self.lastTurn = turn
-                if let factor = self.syncState.calibrationFactor, factor > 0, turn.weightedCost > 0 {
-                    self.lastTurnPercentImpact = turn.weightedCost * factor
+            if let newest = turns.max(by: { $0.timestamp < $1.timestamp }),
+               self.lastTurn == nil || newest.timestamp >= self.lastTurn!.timestamp {
+                self.lastTurn = newest
+                if let factor = self.syncState.calibrationFactor, factor > 0, newest.weightedCost > 0 {
+                    self.lastTurnPercentImpact = newest.weightedCost * factor
                 }
             }
             if !seeding { self.fetchAfterTurn() }
         }
+        return consumed
     }
 }
 
@@ -1121,8 +1118,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // objectWillChange fires before the new value is actually stored, so
         // defer the read by one runloop tick to pick up the settled value.
+        // Many changes arrive together (a scan publishes several values): one refresh for the lot.
         changeSubscription = sharedMonitor.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.refresh() }
+            guard let self, !self.refreshQueued else { return }
+            self.refreshQueued = true
+            DispatchQueue.main.async { self.refreshQueued = false; self.refresh() }
         }
 
         // Pulse the menu bar button whenever a new turn is detected.
@@ -1174,28 +1174,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
 
+    private var refreshQueued = false
+    /// What the button's title was last set to, so an unchanged title isn't set again.
+    private var lastTitleKey = ""
+
     private func refresh() {
-        guard let button = statusItem.button else { return }
+        guard let button = statusItem.button, pulseTimer == nil else { return }   // the pulse refreshes when it ends
         let settings = sharedMonitor.settings
         let showIcon = settings.showPieIcon
+        let image: NSImage?
         if settings.menuBarLook != .classic {
             let content = MenuBarContent.make(look: settings.menuBarLook, settings: settings,
                                               percent: sharedMonitor.estimatedPercent,
                                               resetsAt: sharedMonitor.syncState.sessionResetsAt, classicTitle: "",
                                               menuBarText: sharedMonitor.menuBarText)
-            button.image = content.image(percent: sharedMonitor.estimatedPercent)
-            button.attributedTitle = content.attributedTitle
-            return
+            image = content.image(percent: sharedMonitor.estimatedPercent)
+            let title = content.attributedTitle
+            // Only touch the button when something changed: each set relays out the menu bar.
+            let key = "\(settings.menuBarLook.rawValue)|\(title.string)|\(title.hash)"
+            if key != lastTitleKey { lastTitleKey = key; button.attributedTitle = title }
+        } else {
+            image = !showIcon ? nil : settings.useRing
+                ? renderRingImage(percent: sharedMonitor.estimatedPercent)
+                : renderPieIconImage(percent: sharedMonitor.estimatedPercent, trailingGap: 1)
+            let title = showIcon
+                ? menuBarSeparator(settings.separatorStyle) + sharedMonitor.menuBarText
+                : sharedMonitor.menuBarText
+            let key = "classic|\(title)"
+            if key != lastTitleKey { lastTitleKey = key; button.title = title }
         }
-        button.image = !showIcon ? nil : settings.useRing
-            ? renderRingImage(percent: sharedMonitor.estimatedPercent)
-            : renderPieIconImage(percent: sharedMonitor.estimatedPercent, trailingGap: 1)
-        button.title = showIcon
-            ? menuBarSeparator(settings.separatorStyle) + sharedMonitor.menuBarText
-            : sharedMonitor.menuBarText
+        if button.image !== image { button.image = image }   // icons are cached: same drawing, same object
     }
 
     private func pulseMenuBar() {
+        // A spin of the pie as a turn lands: only when the icon is the pie, never with Reduce Motion.
+        guard sharedMonitor.settings.menuIcon == .pie,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         pulseTimer?.invalidate()
         var elapsed = 0.0
         let interval = 1.0 / 24.0
