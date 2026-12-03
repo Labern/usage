@@ -397,9 +397,10 @@ struct BrandSlider: View {
                     .offset(x: w * f - 5)
             }
             .frame(height: geo.size.height)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-                let raw = range.lowerBound + Double(min(max(g.location.x / w, 0), 1)) * (range.upperBound - range.lowerBound)
+            // AppKit takes the mouse here, so a drag on the slider never moves
+            // the window (Settings can be dragged by its background elsewhere).
+            .overlay(SliderMouseArea { fraction in
+                let raw = range.lowerBound + Double(fraction) * (range.upperBound - range.lowerBound)
                 let snapped = (raw / step).rounded() * step
                 let clamped = min(max(snapped, range.lowerBound), range.upperBound)
                 if abs(clamped - value) > 0.0001 { value = clamped }
@@ -483,4 +484,27 @@ enum Look: CaseIterable, Hashable {
     var label: String {
         switch self { case .legacy: "Legacy"; case .minimalist: "Minimalist"; case .centred: "Centred" }
     }
+}
+
+/// Catches clicks and drags for a slider in AppKit: reports where along the
+/// width the pointer is (0…1), and refuses to let the drag move the window.
+struct SliderMouseArea: NSViewRepresentable {
+    let onChange: (CGFloat) -> Void
+
+    final class AreaView: NSView {
+        var onChange: (CGFloat) -> Void = { _ in }
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        private func report(_ event: NSEvent) {
+            let x = convert(event.locationInWindow, from: nil).x
+            onChange(min(max(x / max(bounds.width, 1), 0), 1))
+        }
+        override func mouseDown(with event: NSEvent) { report(event) }
+        override func mouseDragged(with event: NSEvent) { report(event) }
+    }
+
+    func makeNSView(context: Context) -> AreaView {
+        let v = AreaView(); v.onChange = onChange; return v
+    }
+    func updateNSView(_ v: AreaView, context: Context) { v.onChange = onChange }
 }
