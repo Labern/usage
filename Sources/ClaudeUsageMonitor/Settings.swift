@@ -109,7 +109,7 @@ struct AppSettings: Codable {
     /// Minimalist layouts: show when the session is predicted to run out.
     var showBurn: Bool = true
     /// Developer mode: "Credits" (usage credits remaining, X/Y) in the popover. On by default.
-    var developerMode: Bool = true
+    var showCredits: Bool = false   // off by default (2026-12-03: the Credits line is a stopgap; to be redesigned)
     var pieColour: PieColour = .modern
     /// How the menu bar item is drawn (temporary picker in Settings while choosing).
     var menuBarLook: MenuBarLook = .classic
@@ -167,7 +167,7 @@ struct AppSettings: Codable {
         textScale = try c.decodeIfPresent(Double.self, forKey: .textScale) ?? d.textScale
         showModelUsage = try c.decodeIfPresent(Bool.self, forKey: .showModelUsage) ?? d.showModelUsage
         showBurn = try c.decodeIfPresent(Bool.self, forKey: .showBurn) ?? d.showBurn
-        developerMode = try c.decodeIfPresent(Bool.self, forKey: .developerMode) ?? d.developerMode
+        showCredits = try c.decodeIfPresent(Bool.self, forKey: .showCredits) ?? d.showCredits
         pieColour = (try? c.decodeIfPresent(PieColour.self, forKey: .pieColour)) ?? d.pieColour
         menuBarLook = (try? c.decodeIfPresent(MenuBarLook.self, forKey: .menuBarLook)) ?? d.menuBarLook
     }

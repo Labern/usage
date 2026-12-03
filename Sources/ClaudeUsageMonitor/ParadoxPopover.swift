@@ -129,8 +129,7 @@ struct ParadoxPopoverData {
         burnAt: "21:40",
         burnIn: "2h 11m",
         resets: 3,
-        resetsDetail: "1 full reset, until 10 Dec · 2 Fable resets, until 9 Mar",
-        credits: "Off"
+        resetsDetail: "1 full reset, until 10 Dec · 2 Fable resets, until 9 Mar"
     )
 }
 
@@ -601,7 +600,7 @@ struct ParadoxPopover: View {
             burnIn: burn.map(durationUntil),
             resets: monitor.limitResets.flatMap { $0.total > 0 ? $0.total : nil },
             resetsDetail: monitor.limitResets.map { resetsDescription($0, topModel: monitor.syncState.topModelName) },
-            credits: monitor.settings.developerMode ? monitor.credits?.summary : nil
+            credits: monitor.settings.showCredits ? monitor.credits?.summary : nil
         )
     }
 
@@ -725,6 +724,10 @@ func renderParadoxMockups(to folder: String) {
     out.percent = 100
     out.limit = LimitNoticeData(newSession: "23:30", refillIn: "48 min", wrapping: true)
     save(ParadoxPopoverContent(data: out, variant: .classicRight), as: "limit-notice", in: dir)
+    out.limit = LimitNoticeData(newSession: "23:30", refillIn: "48 min", wrapping: true, resets: 3)
+    save(ParadoxPopoverContent(data: out, variant: .classicRight), as: "limit-notice-resets", in: dir)
+    out.limit = LimitNoticeData(newSession: "23:30", refillIn: "48 min", wrapping: false, resets: 1)
+    save(ParadoxPopoverContent(data: out, variant: .centred), as: "limit-notice-reset-centred", in: dir)
     for (name, variant, face) in shots {
         Brand.titleFace = face
         let view = ParadoxPopoverContent(data: .sample, variant: variant)

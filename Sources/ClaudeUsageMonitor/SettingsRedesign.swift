@@ -259,7 +259,7 @@ struct ParadoxSettingsView: View {
 
             section("Developer") {
                 row("Developer mode", detail: "Shows Credits left, e.g. £11.50/£50") {
-                    BrandSwitch(isOn: bind(\.developerMode), label: "Developer mode")
+                    BrandSwitch(isOn: bind(\.showCredits), label: "Developer mode")
                 }
             }
 

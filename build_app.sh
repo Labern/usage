@@ -14,6 +14,14 @@ cd "$(dirname "$0")"
 MODE="personal"
 [ "${1:-}" = "--production" ] && MODE="production"
 
+# Ship gate: a production build refuses while SHIP_BLOCKERS.md has an unticked item.
+if [ "$MODE" = "production" ] && grep -q '^- \[ \]' SHIP_BLOCKERS.md 2>/dev/null; then
+  echo "✗ Not shipping: SHIP_BLOCKERS.md still has open items:" >&2
+  grep '^- \[ \]' SHIP_BLOCKERS.md >&2
+  echo "  Fix them and tick them off ([x]) first." >&2
+  exit 1
+fi
+
 if [ "$MODE" = "personal" ]; then
   swift build -c release -Xswiftc -DPERSONAL_BUILD
 else
