@@ -699,9 +699,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     /// The page's natural height, drawn off-screen: independent of the window.
     static func pageHeight(_ monitor: UsageMonitor) -> CGFloat {
-        MainActor.assumeIsolated {
-            ImageRenderer(content: LiveSettingsView(monitor: monitor).environment(\.colorScheme, .dark)).nsImage?.size.height ?? 0
-        }
+        // A hosting view that is in no window has no title-bar inset, so its
+        // fitting size is exactly the page. Layout only, no drawing: cheap.
+        let probe = NSHostingView(rootView: LiveSettingsView(monitor: monitor).environment(\.colorScheme, .dark))
+        probe.frame.size.width = 420
+        return probe.fittingSize.height
     }
 
     private func fit(height: CGFloat) {
@@ -729,7 +731,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         // loop: each resize changed the measurement, which resized it again.
         settingsWatch = monitor.$settings
             .map { _ in () }
-            .receive(on: DispatchQueue.main)
+            .debounce(for: .milliseconds(60), scheduler: DispatchQueue.main)   // rapid clicks → one resize
             .sink { [weak self] in self?.fit(height: Self.pageHeight(monitor)) }
         hosting.sizingOptions = []
         if #available(macOS 13.3, *) { hosting.safeAreaRegions = [] }  // no hidden-title-bar inset: the page is the window

@@ -10,11 +10,12 @@ import UsageCore
 // disagree. `classic` is the original string-based look, unchanged.
 
 enum MenuBarLook: String, Codable, CaseIterable {
-    case classic, classicFont, classicMedium, classicTwoTone, compact, typeset, twoTone, ring, ringOnly
+    case classic, greyLabel, classicFont, classicMedium, classicTwoTone, compact, typeset, twoTone, ring, ringOnly
 
     var label: String {
         switch self {
         case .classic: "Original"
+        case .greyLabel: "Original · grey label"
         case .classicFont: "Original · font"
         case .classicMedium: "Original · bold %"
         case .classicTwoTone: "Original · two-tone"
@@ -66,18 +67,24 @@ struct MenuBarContent {
 
         var out: [MenuBarPiece] = []
         let lead = icon == .none ? "" : (look == .compact || look == .typeset || look == .twoTone || look == .ring || look == .ringOnly ? " " : sep)
-        if !lead.isEmpty { out.append(MenuBarPiece(text: lead, weight: look == .classic ? .system : .regular, secondary: true)) }
+        if !lead.isEmpty { out.append(MenuBarPiece(text: lead, weight: look == .greyLabel ? .system : .regular, secondary: look != .greyLabel)) }
 
         let segs = look == .ringOnly ? segments.filter(isFigure) : segments
         for (i, seg) in segs.enumerated() {
             if i > 0 {
                 let between = (look == .compact || look == .typeset || look == .ring) ? "  " : sep
                 let grey = [.classicTwoTone, .twoTone, .ring].contains(look) || look == .compact
-                out.append(MenuBarPiece(text: between, weight: look == .compact ? .system : .regular, secondary: grey))
+                out.append(MenuBarPiece(text: between, weight: (look == .compact || look == .greyLabel) ? .system : .regular, secondary: grey))
             }
             let (label, value) = split(seg)
             let figure = isFigure(value) && label.isEmpty
             switch look {
+            case .greyLabel:
+                // Exactly Original (system font, same separators), with only the
+                // words "New session at" / "last turn" / "Out until" softly grey.
+                if label.hasPrefix(" ") { out += [MenuBarPiece(text: value, weight: .system), MenuBarPiece(text: label, weight: .system, secondary: true)] }
+                else if !label.isEmpty { out += [MenuBarPiece(text: label, weight: .system, secondary: true), MenuBarPiece(text: value, weight: .system)] }
+                else { out.append(MenuBarPiece(text: seg, weight: .system)) }
             case .classicFont:
                 out.append(MenuBarPiece(text: seg))
             case .classicMedium:

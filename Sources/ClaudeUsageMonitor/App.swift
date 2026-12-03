@@ -973,6 +973,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `Usage --open-manual` / `--open-feedback`: open that window at launch (for testing resizing).
         #endif
         if CommandLine.arguments.contains("--open-manual") { DispatchQueue.main.async { FeedbackManualWindows.shared.openManual() } }
+        let launchedAt = Date()
+        if CommandLine.arguments.contains("--cycle-looks") {      // test: change look and icon like rapid clicking
+            var n = 0
+            Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { t in
+                if n == 0, Date().timeIntervalSince(launchedAt) < 50 { return }   // after the launch scan
+                n += 1
+                let looks = MenuBarLook.allCases
+                sharedMonitor.settings.menuBarLook = looks[n % looks.count]
+                sharedMonitor.settings.menuIcon = [MenuIcon.pie, .ring, .off][n % 3]
+                if n >= 20 { t.invalidate() }
+            }
+        }
         if CommandLine.arguments.contains("--open-settings") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { sharedMonitor.openSettings() } }
         if CommandLine.arguments.contains("--open-feedback") { DispatchQueue.main.async { FeedbackManualWindows.shared.openFeedback() } }
         sharedMonitor.start()
