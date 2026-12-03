@@ -62,14 +62,17 @@ struct MenuBarContent {
         let isFigure: (String) -> Bool = { $0.hasSuffix("%") && !$0.hasPrefix("+") && !$0.hasPrefix("<") }
 
         var out: [MenuBarPiece] = []
-        let lead = icon == .none ? "" : (look == .compact || look == .twoTone || look == .ringOnly ? " " : sep)
-        if !lead.isEmpty { out.append(MenuBarPiece(text: lead, weight: look == .greyLabel ? .system : .regular, secondary: look != .greyLabel)) }
+        let lead = icon == .none ? "" : (look == .twoTone || look == .ringOnly ? " " : sep)   // Compact keeps Original's separators
+        if !lead.isEmpty {
+            let plain = look == .greyLabel || look == .compact          // system font, white, like Original
+            out.append(MenuBarPiece(text: lead, weight: plain ? .system : .regular, secondary: !plain))
+        }
 
         let segs = look == .ringOnly ? segments.filter(isFigure) : segments
         for (i, seg) in segs.enumerated() {
             if i > 0 {
-                let between = look == .compact ? "  " : sep
-                let grey = [.classicTwoTone, .twoTone].contains(look) || look == .compact
+                let between = sep
+                let grey = [.classicTwoTone, .twoTone].contains(look)
                 out.append(MenuBarPiece(text: between, weight: (look == .compact || look == .greyLabel) ? .system : .regular, secondary: grey))
             }
             let (label, value) = split(seg)
