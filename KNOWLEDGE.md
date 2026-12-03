@@ -204,3 +204,12 @@ popover show/close (`NSApp.activate(ignoringOtherApps: true)` on show).
   (e.g. ClaUse Bar, TokenWatch, Usage for Claude + ChatGPT); several sandboxed; the ones with Claude in the
   name carry "not affiliated with Anthropic". Signing in to claude.ai in a web view is still a grey area under
   Anthropic's Consumer Terms (automated access).
+
+## ⇧⌘N moved out of Usage (2026-12-03)
+
+The Claude "new window" shortcut is no longer part of Usage at all (no setting, no code, no Accessibility use).
+Labern: "remove it from the app completely … make it a functionality on my computer personally and privately."
+It lives on as a separate personal helper, `~/Desktop/Clean/claude-new-window/` (no UI, starts at login via a
+LaunchAgent, bundle id com.labern.claude-new-window). Usage therefore needs no Accessibility permission, which
+also simplifies the App Store version. Old settings files with `newClaudeWindowShortcut` still load (unknown
+keys are ignored).

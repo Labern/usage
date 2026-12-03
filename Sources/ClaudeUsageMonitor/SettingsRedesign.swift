@@ -115,7 +115,6 @@ struct ParadoxSettingsView: View {
     let menuBarText: String
     let percent: Double
     var onChange: () -> Void = {}
-    var onShortcutChange: (Bool) -> Void = { _ in }
     var onLoginChange: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
 
@@ -269,21 +268,6 @@ struct ParadoxSettingsView: View {
                 }
             }
 
-            #if PERSONAL_BUILD   // ⇧⌘N: personal builds only
-            section("Claude") {
-                row("⇧⌘N opens a new window", detail: "Inside Claude") {
-                    BrandSwitch(isOn: bind(\.newClaudeWindowShortcut, then: onShortcutChange), label: "New Claude window shortcut")
-                }
-                if proposal == .add {
-                    row("⌘E opens Usage", detail: "Choose the key that opens this popover", isNew: true) {
-                        Text("⌘E").font(Brand.sans(12)).foregroundStyle(Brand.ink)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .overlay(Rectangle().strokeBorder(Brand.hairlineInk, lineWidth: 1))
-                    }
-                }
-            }
-
-            #endif
 
             section("Startup") {
                 row("Open at login") {
@@ -361,7 +345,6 @@ struct SettingsSample: View {
         s.showNextSession = true
         s.showPieIcon = true
         s.separatorStyle = .chevron
-        s.newClaudeWindowShortcut = true
         s.launchAtLogin = true
         return s
     }()
@@ -421,13 +404,6 @@ struct LiveSettingsView: View {
             menuBarText: monitor.menuBarText,
             percent: monitor.estimatedPercent,
             onChange: { monitor.persistSettings() },
-            onShortcutChange: { on in
-                #if PERSONAL_BUILD
-                ClaudeNewWindowShortcut.apply(enabled: on)
-                monitor.onNewClaudeWindowShortcutChanged?()
-                if on { ClaudeNewWindowShortcut.hasAccessibility(prompt: true) }
-                #endif
-            },
             onLoginChange: { on in
                 if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
             },

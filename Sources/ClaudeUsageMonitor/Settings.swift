@@ -125,11 +125,6 @@ struct AppSettings: Codable {
     }
     var separatorStyle: SeparatorStyle = .chevron
     var launchAtLogin: Bool = true
-    /// ⇧⌘N in the Claude desktop app opens a new Claude window. On by default.
-    var newClaudeWindowShortcut: Bool = true
-    /// Where the user last left a ⇧⌘N window: x, y, width, height in
-    /// Accessibility coordinates. nil until they move one.
-    var newClaudeWindowFrame: [Double]?
 
     static let defaultSettings = AppSettings()
 
@@ -151,8 +146,6 @@ struct AppSettings: Codable {
         useRing = try c.decodeIfPresent(Bool.self, forKey: .useRing) ?? d.useRing
         separatorStyle = try c.decodeIfPresent(SeparatorStyle.self, forKey: .separatorStyle) ?? d.separatorStyle
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
-        newClaudeWindowShortcut = try c.decodeIfPresent(Bool.self, forKey: .newClaudeWindowShortcut) ?? d.newClaudeWindowShortcut
-        newClaudeWindowFrame = try c.decodeIfPresent([Double].self, forKey: .newClaudeWindowFrame)
         textScale = try c.decodeIfPresent(Double.self, forKey: .textScale) ?? d.textScale
         showModelUsage = try c.decodeIfPresent(Bool.self, forKey: .showModelUsage) ?? d.showModelUsage
         showBurn = try c.decodeIfPresent(Bool.self, forKey: .showBurn) ?? d.showBurn
@@ -161,211 +154,7 @@ struct AppSettings: Codable {
     }
 }
 
-// MARK: - ⇧⌘N in the Claude desktop app
 
-#if PERSONAL_BUILD   // ⇧⌘N exists only in personal builds; see build_app.sh
-/// Gives the Claude desktop app's own File → "New Session in New Window"
-/// command the shortcut ⇧⌘N (it ships with none), or takes it away again.
-///
-/// This is a macOS per-app menu shortcut (the same thing System Settings →
-/// Keyboard → App Shortcuts writes), stored in Claude's own preferences. So
-/// it only fires inside Claude, shows next to the menu item, steals ⇧⌘N from
-/// no other app, and needs no Accessibility permission. Claude reads it at
-/// launch, so a change applies the next time Claude opens.
-enum ClaudeNewWindowShortcut {
-    static let claudeBundleID = "com.anthropic.claudefordesktop" as CFString
-    static let menuTitle = "New Session in New Window"
-    static let keyEquivalent = "@$n" // ⌘ + ⇧ + N
-    private static let prefsKey = "NSUserKeyEquivalents" as CFString
-
-    static var isInstalled: Bool {
-        let current = CFPreferencesCopyAppValue(prefsKey, claudeBundleID) as? [String: String]
-        return current?[menuTitle] == keyEquivalent
-    }
-
-    static func apply(enabled: Bool) {
-        var shortcuts = (CFPreferencesCopyAppValue(prefsKey, claudeBundleID) as? [String: String]) ?? [:]
-        if enabled {
-            guard shortcuts[menuTitle] != keyEquivalent else { return }
-            shortcuts[menuTitle] = keyEquivalent
-        } else {
-            // Only remove our own binding — never a different shortcut the
-            // user may have set for the same command by hand.
-            guard shortcuts[menuTitle] == keyEquivalent else { return }
-            shortcuts.removeValue(forKey: menuTitle)
-        }
-        CFPreferencesSetAppValue(prefsKey, shortcuts.isEmpty ? nil : shortcuts as CFDictionary, claudeBundleID)
-        CFPreferencesAppSynchronize(claudeBundleID)
-    }
-
-    /// Asks macOS at most once per run, so the system dialog never repeats.
-    nonisolated(unsafe) private static var askedThisRun = false
-
-    /// Whether macOS lets Usage press another app's menu items (Accessibility).
-    /// With `prompt`, macOS shows its own dialog pointing at System Settings.
-    @discardableResult
-    static func hasAccessibility(prompt: Bool) -> Bool {
-        let ask = prompt && !askedThisRun
-        if ask { askedThisRun = true }
-        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        return AXIsProcessTrustedWithOptions([key: ask] as CFDictionary)
-    }
-
-    /// Presses Claude's File → "New Session in New Window" directly.
-    ///
-    /// The menu shortcut above is not enough on its own: Claude's own
-    /// interface binds ⇧⌘N to "New incognito chat" and sees the key before
-    /// the menu bar does. So Usage catches ⇧⌘N itself while Claude is
-    /// frontmost (see AppDelegate) and presses the menu item here.
-    /// Returns false if Claude isn't running, the item isn't there (renamed,
-    /// or Claude Code is switched off), or Accessibility hasn't been granted.
-    @discardableResult
-    static func pressMenuItem() -> Bool {
-        guard hasAccessibility(prompt: true),
-              let claude = NSRunningApplication.runningApplications(withBundleIdentifier: claudeBundleID as String).first
-        else { return false }
-        let app = AXUIElementCreateApplication(claude.processIdentifier)
-        guard let menuBar = axValue(app, kAXMenuBarAttribute) else { return false }
-        // Walk every top-level menu rather than assuming "File", so a
-        // localised or reshuffled menu bar still finds the command.
-        for barItem in axChildren(menuBar as! AXUIElement) {
-            for menu in axChildren(barItem) {
-                for item in axChildren(menu) where (axValue(item, kAXTitleAttribute) as? String) == menuTitle {
-                    return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
-                }
-            }
-        }
-        return false
-    }
-
-    // MARK: Placing the new window
-
-    /// Step between stacked windows, so a second and third never hide the first.
-    private static let cascadeStep: CGFloat = 30
-    /// Windows this run of Usage has placed, with the frame it gave each.
-    /// If one has moved since, the user moved it — and that becomes the spot.
-    private static var placed: [(window: AXUIElement, frame: CGRect)] = []
-
-    /// ⇧⌘N: opens the window, then puts it where the user last left one
-    /// (the right half of the screen the first time), stepping each extra
-    /// window down and right. All frames here are in Accessibility
-    /// coordinates: origin at the top-left of the primary screen, y down.
-    static func openNewWindow() {
-        noteUserMoves()
-        guard let claude = NSRunningApplication.runningApplications(withBundleIdentifier: claudeBundleID as String).first else { return }
-        let app = AXUIElementCreateApplication(claude.processIdentifier)
-        let before = windows(of: app)
-        guard pressMenuItem() else { return }
-        waitForNewWindow(app: app, before: before, triesLeft: 40)
-    }
-
-    private static func waitForNewWindow(app: AXUIElement, before: [AXUIElement], triesLeft: Int) {
-        let now = windows(of: app)
-        if let new = now.first(where: { w in !before.contains(where: { CFEqual($0, w) }) }) {
-            place(new, among: before)
-            return
-        }
-        guard triesLeft > 0 else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            waitForNewWindow(app: app, before: before, triesLeft: triesLeft - 1)
-        }
-    }
-
-    private static func place(_ window: AXUIElement, among others: [AXUIElement]) {
-        let screen = screenBounds(containing: others.compactMap(frame(of:)).first?.origin)
-        let saved = sharedMonitor.settings.newClaudeWindowFrame
-        let base: CGRect
-        if let s = saved, s.count == 4, screen.intersects(CGRect(x: s[0], y: s[1], width: s[2], height: s[3])) {
-            base = CGRect(x: s[0], y: s[1], width: s[2], height: s[3])
-        } else {
-            // First time (or the saved spot is on a screen that's gone): right half.
-            base = CGRect(x: screen.midX, y: screen.minY, width: screen.width / 2, height: screen.height)
-        }
-        // First free step: no other Claude window already has its corner there.
-        let taken = others.compactMap(frame(of:)).map(\.origin)
-        var k = 0
-        while k < 12, taken.contains(where: { abs($0.x - (base.minX + CGFloat(k) * cascadeStep)) < 8
-                                              && abs($0.y - (base.minY + CGFloat(k) * cascadeStep)) < 8 }) {
-            k += 1
-        }
-        let shift = CGFloat(k) * cascadeStep
-        var target = base.offsetBy(dx: shift, dy: shift)
-        // Stay on screen by trimming the far edges, so the step still shows.
-        target.size.width = max(360, min(target.width, screen.maxX - target.minX))
-        target.size.height = max(300, min(target.height, screen.maxY - target.minY))
-
-        setFrame(target, of: window)
-        // The window can still be settling as it opens; set it once more.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            setFrame(target, of: window)
-            placed.append((window, frame(of: window) ?? target))
-        }
-    }
-
-    /// Called before each new window and whenever the front app changes: if a
-    /// window Usage placed has been moved or resized, remember that frame.
-    static func noteUserMoves() {
-        var moved: CGRect?
-        placed = placed.compactMap { entry in
-            guard let current = frame(of: entry.window) else { return nil } // closed
-            if abs(current.minX - entry.frame.minX) > 4 || abs(current.minY - entry.frame.minY) > 4
-                || abs(current.width - entry.frame.width) > 4 || abs(current.height - entry.frame.height) > 4 {
-                moved = current
-                return (entry.window, current)
-            }
-            return entry
-        }
-        if let m = moved {
-            sharedMonitor.settings.newClaudeWindowFrame = [m.minX, m.minY, m.width, m.height].map { Double($0) }
-            sharedMonitor.persistSettings()
-        }
-    }
-
-    private static func windows(of app: AXUIElement) -> [AXUIElement] {
-        (axValue(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
-    }
-
-    private static func frame(of window: AXUIElement) -> CGRect? {
-        guard let p = axValue(window, kAXPositionAttribute), let s = axValue(window, kAXSizeAttribute) else { return nil }
-        var point = CGPoint.zero, size = CGSize.zero
-        AXValueGetValue(p as! AXValue, .cgPoint, &point)
-        AXValueGetValue(s as! AXValue, .cgSize, &size)
-        return CGRect(origin: point, size: size)
-    }
-
-    private static func setFrame(_ frame: CGRect, of window: AXUIElement) {
-        var point = frame.origin, size = frame.size
-        guard let p = AXValueCreate(.cgPoint, &point), let s = AXValueCreate(.cgSize, &size) else { return }
-        // Position, size, position: a window resized near a screen edge can
-        // be nudged by the system, so the position is set again last.
-        AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, p)
-        AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, s)
-        AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, p)
-    }
-
-    /// Usable area (no menu bar, no Dock) of the screen holding `point`, in
-    /// Accessibility coordinates. AppKit measures y up from the bottom of the
-    /// primary screen; Accessibility measures down from its top.
-    private static func screenBounds(containing point: CGPoint?) -> CGRect {
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        let flipped = NSScreen.screens.map { s -> CGRect in
-            let v = s.visibleFrame
-            return CGRect(x: v.minX, y: primaryHeight - v.maxY, width: v.width, height: v.height)
-        }
-        if let point = point, let hit = flipped.first(where: { $0.insetBy(dx: -1, dy: -40).contains(point) }) { return hit }
-        return flipped.first ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-    }
-
-    private static func axValue(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value : nil
-    }
-
-    private static func axChildren(_ element: AXUIElement) -> [AXUIElement] {
-        (axValue(element, kAXChildrenAttribute) as? [AXUIElement]) ?? []
-    }
-}
-#endif
 
 let settingsFileURL: URL = {
     let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -691,25 +480,6 @@ struct SettingsView: View {
 
                 Divider().background(Color.white.opacity(0.1))
 
-                #if PERSONAL_BUILD
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("CLAUDE").font(.system(size: 14, weight: .bold)).foregroundStyle(.white.opacity(0.5))
-                    Toggle("⇧⌘N  →  New Claude window", isOn: Binding(
-                        get: { monitor.settings.newClaudeWindowShortcut },
-                        set: { newValue in
-                            monitor.settings.newClaudeWindowShortcut = newValue
-                            monitor.persistSettings()
-                            ClaudeNewWindowShortcut.apply(enabled: newValue)
-                            monitor.onNewClaudeWindowShortcutChanged?()
-                            if newValue { ClaudeNewWindowShortcut.hasAccessibility(prompt: true) }
-                        }
-                    ))
-                    .font(.system(size: 15))
-                    .toggleStyle(.checkbox)
-                    .foregroundStyle(.white.opacity(0.9))
-                }
-
-                #endif
                 VStack(alignment: .leading, spacing: 12) {
                     Text("STARTUP").font(.system(size: 14, weight: .bold)).foregroundStyle(.white.opacity(0.5))
                     Toggle("Launch at login", isOn: Binding(

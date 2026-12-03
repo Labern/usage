@@ -140,8 +140,6 @@ final class UsageMonitor: ObservableObject {
     /// the popover's own frame while it's open, falling back to the menu bar
     /// button. Set once by AppDelegate at launch.
     var anchorFrameProvider: (() -> NSRect?)?
-    /// Set by AppDelegate: re-evaluates the ⇧⌘N hotkey after the checkbox changes.
-    var onNewClaudeWindowShortcutChanged: (() -> Void)?
     /// The newest usage-limit line Claude Code wrote (see UsageCore/LimitEvents).
     @Published var limitEvent: LimitEvent?
 
@@ -1001,22 +999,6 @@ struct MenuContentView: View {
                         .foregroundStyle(.white.opacity(0.5))
                 }
 
-                #if PERSONAL_BUILD
-                Toggle("⇧⌘N  →  New Claude window", isOn: Binding(
-                    get: { monitor.settings.newClaudeWindowShortcut },
-                    set: { newValue in
-                        monitor.settings.newClaudeWindowShortcut = newValue
-                        monitor.persistSettings()
-                        ClaudeNewWindowShortcut.apply(enabled: newValue)
-                        monitor.onNewClaudeWindowShortcutChanged?()
-                        if newValue { ClaudeNewWindowShortcut.hasAccessibility(prompt: true) }
-                    }
-                ))
-                .font(.system(size: 13))
-                .toggleStyle(.checkbox)
-                .foregroundStyle(.white.opacity(0.75))
-                .help("Works while Claude is the front app. Needs Usage switched on in System Settings → Privacy & Security → Accessibility.")
-                #endif
                 }
 
                 Divider().background(Color.white.opacity(0.1))
@@ -1143,16 +1125,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         registerToggleHotKey()
 
-        #if PERSONAL_BUILD
-        // ⇧⌘N for a new Claude window: Labern's own Mac only, never in a
-        // published build (it drives another app through Accessibility and
-        // writes Claude's preferences, which the App Store sandbox forbids).
-        ClaudeNewWindowShortcut.apply(enabled: sharedMonitor.settings.newClaudeWindowShortcut)
-        sharedMonitor.onNewClaudeWindowShortcutChanged = { [weak self] in self?.syncNewClaudeWindowHotKey() }
-        syncNewClaudeWindowHotKey()
-        #endif
-        // No Accessibility prompt at launch: it reappeared on every relaunch
-        // until granted. macOS asks once, when ⇧⌘N is first used or switched on.
     }
 
     /// Registers a system-wide ⌘E that toggles the popover, regardless of
@@ -1178,12 +1150,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
                 let id = hotKeyID.id
                 DispatchQueue.main.async {
-                    #if PERSONAL_BUILD
-                    if id == AppDelegate.newClaudeWindowHotKeyID {
-                        ClaudeNewWindowShortcut.openNewWindow()
-                        return
-                    }
-                    #endif
                     delegate.toggle()
                 }
                 return noErr
@@ -1199,39 +1165,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    // MARK: ⇧⌘N → new Claude window (personal builds only)
-
-    static let newClaudeWindowHotKeyID: UInt32 = 2
-    #if PERSONAL_BUILD
-    private var hotKeyRefN: EventHotKeyRef?
-    private var frontAppObserver: NSObjectProtocol?
-
-    /// ⇧⌘N belongs to Usage only while Claude is the frontmost app, so every
-    /// other app keeps its own ⇧⌘N (Chrome's incognito, Finder's new folder).
-    /// A registered hotkey is taken before the frontmost app sees the key,
-    /// which is what stops Claude's own "New incognito chat" from firing.
-    func syncNewClaudeWindowHotKey() {
-        if frontAppObserver == nil {
-            frontAppObserver = NSWorkspace.shared.notificationCenter.addObserver(
-                forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-            ) { [weak self] _ in self?.syncNewClaudeWindowHotKey() }
-        }
-        ClaudeNewWindowShortcut.noteUserMoves()
-        let claudeIsFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-            == (ClaudeNewWindowShortcut.claudeBundleID as String)
-        let wanted = sharedMonitor.settings.newClaudeWindowShortcut && claudeIsFront
-        if wanted, hotKeyRefN == nil {
-            RegisterEventHotKey(
-                UInt32(kVK_ANSI_N), UInt32(cmdKey | shiftKey),
-                EventHotKeyID(signature: 0x43554D4F /* 'CUMO' */, id: Self.newClaudeWindowHotKeyID),
-                GetApplicationEventTarget(), 0, &hotKeyRefN
-            )
-        } else if !wanted, let ref = hotKeyRefN {
-            UnregisterEventHotKey(ref)
-            hotKeyRefN = nil
-        }
-    }
-    #endif
 
     private func refresh() {
         guard let button = statusItem.button else { return }

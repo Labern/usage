@@ -169,7 +169,7 @@ Width 420 pt, black ground, padding 28 sides, 26 top, 30 bottom.
   considered: a rounded checkbox, a dot.
 - **Menu bar preview**: a strip in white 0.09, 26 pt tall, showing the pie icon and text exactly as the
   menu bar will.
-- Wording: "⇧⌘N opens a new window", detail "Inside Claude". "Open at login".
+- Wording: "Open at login". (⇧⌘N moved out of Usage into a personal helper, 2026-12-03.)
 - Proposed additions: Alerts (warn at 70/80/90%, when I run out, new in Claude Code); a choice of key to
   open Usage. Proposed removals: Theme (does nothing on the ★★★★★ layouts), Last turn (unreadable at
   menu-bar size), Separator (four near-identical marks).
