@@ -94,7 +94,7 @@ struct LimitNotice: View {
             NSWorkspace.shared.open(URL(string: "https://claude.ai/settings/usage")!)
         } label: {
             HStack(spacing: 0) {
-                Text("\(n) reset\(n == 1 ? "" : "s") available").font(Brand.sans(12, medium: true))
+                Text("\(n) Reset Token\(n == 1 ? "" : "s") available").font(Brand.sans(12, medium: true))
                 Spacer(minLength: 12)
                 Text("Use one on claude.ai ↗").font(Brand.sans(12))
             }

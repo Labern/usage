@@ -307,7 +307,7 @@ struct ParadoxPopoverContent: View {
                         fact("Top Model", String(format: "%.0f%%", top)).padding(.top, 7)
                     }
                     if let resets = data.resets {
-                        fact("Resets", "\(resets)").help(data.resetsDetail ?? "")
+                        fact("Reset Tokens", "\(resets)").help(data.resetsDetail ?? "")
                             .padding(.top, hasModelUsage ? 7 : 20)
                     }
                     if let credits = data.credits {
@@ -455,7 +455,7 @@ struct ParadoxPopoverContent: View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 7) {
             if let weekly = data.weekly { weekRow("Weekly", weekly) }
             if let top = data.top { weekRow("Top Model", top) }
-            if let resets = data.resets { textRow("Resets", "\(resets)").help(data.resetsDetail ?? "") }
+            if let resets = data.resets { textRow("Reset Tokens", "\(resets)").help(data.resetsDetail ?? "") }
             if let credits = data.credits { textRow("Credits", credits) }
         }
         .font(Brand.sans(13))

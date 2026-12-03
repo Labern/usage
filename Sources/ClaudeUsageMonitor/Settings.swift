@@ -108,7 +108,7 @@ struct AppSettings: Codable {
     var showModelUsage: Bool = true
     /// Minimalist layouts: show when the session is predicted to run out.
     var showBurn: Bool = true
-    /// Minimalist layouts: show "Resets N" (free limit resets left) in the popover.
+    /// Minimalist layouts: show "Reset Tokens N" (claude.ai: "Limit resets") in the popover.
     /// The out-of-usage bar still says when resets are available.
     var showResets: Bool = true
     /// Developer mode: "Credits" (usage credits remaining, X/Y) in the popover. On by default.
