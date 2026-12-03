@@ -88,6 +88,8 @@ struct AppSettings: Codable {
     var layout: AppLayout = .full
     /// Size of the whole popover, 1 = as designed (0.85…1.3).
     var textScale: Double = 1.0
+    /// Minimalist layouts: show Weekly and Top Model beside or under the wheel.
+    var showModelUsage: Bool = true
     var showPercent: Bool = true
     var showLastTurn: Bool = false
     var showNextSession: Bool = true
@@ -122,6 +124,7 @@ struct AppSettings: Codable {
         newClaudeWindowShortcut = try c.decodeIfPresent(Bool.self, forKey: .newClaudeWindowShortcut) ?? d.newClaudeWindowShortcut
         newClaudeWindowFrame = try c.decodeIfPresent([Double].self, forKey: .newClaudeWindowFrame)
         textScale = try c.decodeIfPresent(Double.self, forKey: .textScale) ?? d.textScale
+        showModelUsage = try c.decodeIfPresent(Bool.self, forKey: .showModelUsage) ?? d.showModelUsage
     }
 }
 

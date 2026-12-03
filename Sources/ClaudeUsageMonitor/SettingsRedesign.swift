@@ -143,31 +143,26 @@ struct ParadoxSettingsView: View {
                     .transition(.opacity)
                 }
                 row("Size") { TextScaleSlider(scale: bind(\.textScale), compact: true) }
+                if AppStyle(settings.layout) == .minimalist {
+                    row("Model Usage") {
+                        BrandSegment(options: [true, false], label: { $0 ? "On" : "Off" }, selection: bind(\.showModelUsage))
+                    }
+                }
             }
             .animation(.easeOut(duration: 0.2), value: settings.layout)
 
             section("Menu bar") {
-                // What the menu bar will show, drawn as the menu bar draws it.
-                HStack(spacing: 6) {
-                    Spacer()
-                    if settings.showPieIcon {
-                        MenuBarPieIcon(percent: percent).frame(width: 14, height: 14)
-                    }
-                    if !menuBarText.isEmpty {
-                        Text(menuBarText).font(.system(size: 13)).foregroundStyle(Brand.ink).lineLimit(1)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 26)
-                .background(Color(white: 0.09))
-                .padding(.bottom, 6)
+                // The menu bar item itself, drawn by the same code as the real one.
+                MenuBarReplica(settings: settings, menuBarText: menuBarText, percent: percent)
+                    .padding(.bottom, 6)
 
+                // Top to bottom in the order they read left to right in the menu bar.
+                row("Pie icon") { BrandSwitch(isOn: bind(\.showPieIcon), label: "Pie icon") }
                 row("Percentage") { BrandSwitch(isOn: bind(\.showPercent), label: "Percentage") }
                 row("Last turn", detail: "+0.41%", cut: "Too small to read in the menu bar; the popover lists every turn.") { BrandSwitch(isOn: bind(\.showLastTurn), label: "Last turn") }
                 row("Next session", detail: "New session at 23:29") {
                     BrandSwitch(isOn: bind(\.showNextSession), label: "Next session")
                 }
-                row("Pie icon") { BrandSwitch(isOn: bind(\.showPieIcon), label: "Pie icon") }
                 row("Separator", cut: "Four near-identical marks for a gap most people never notice. Keep ›.") {
                     BrandSegment(options: SeparatorStyle.allCases, label: { $0.glyph }, selection: bind(\.separatorStyle), size: 16)
                 }
@@ -389,5 +384,36 @@ struct BrandSlider: View {
             @unknown default: break
             }
         }
+    }
+}
+
+/// The menu bar item exactly as Usage draws it: the same pie bitmap
+/// (renderPieIconImage) and the same title string in the menu bar's own font,
+/// centred on a strip the height and colour of the menu bar.
+struct MenuBarReplica: View {
+    let settings: AppSettings
+    let menuBarText: String
+    let percent: Double
+
+    private var title: String {
+        settings.showPieIcon ? menuBarSeparator(settings.separatorStyle) + menuBarText : menuBarText
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            if settings.showPieIcon {
+                Image(nsImage: renderPieIconImage(percent: percent, trailingGap: 1))
+            }
+            Text(title)
+                .font(Font(NSFont.menuBarFont(ofSize: 0)))
+                .foregroundStyle(Color(white: 0.92))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity)
+        .frame(height: 24)
+        .background(Color(white: 0.06))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text("Menu bar preview: \(title)"))
     }
 }

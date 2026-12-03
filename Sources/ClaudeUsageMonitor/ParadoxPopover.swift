@@ -160,6 +160,8 @@ struct ParadoxPopoverContent: View {
     var onConnect: () -> Void = {}
     var onMark: () -> Void = {}
     var onFeatures: () -> Void = {}
+    /// Test only: Feedback and Manual just above the branding.
+    var feedbackManualAboveFooter = false
 
     @ViewBuilder
     private var notices: some View {
@@ -329,6 +331,7 @@ struct ParadoxPopoverContent: View {
             }
 
             notices
+            if feedbackManualAboveFooter { FeedbackManualRow().padding(.top, 24) }
             rule.padding(.top, 24)
             // Centred keeps the cog and Quit at the bottom right.
             if [.classicFooter, .centredStack, .centredColumns].contains(variant) {
@@ -532,8 +535,8 @@ struct ParadoxPopover: View {
             percent: monitor.estimatedPercent,
             newSession: monitor.syncState.sessionResetsAt?.formatted(date: .omitted, time: .shortened),
             sessionIn: monitor.syncState.sessionResetsAt.map(durationUntil),
-            weekly: monitor.syncState.weeklyPercent,
-            top: monitor.syncState.topModelPercent,
+            weekly: monitor.settings.showModelUsage ? monitor.syncState.weeklyPercent : nil,
+            top: monitor.settings.showModelUsage ? monitor.syncState.topModelPercent : nil,
             turns: monitor.recentTurns.prefix(5).map { turn in
                 .init(
                     id: turn.id,
@@ -594,6 +597,13 @@ func renderParadoxMockups(to folder: String) {
     }
     Brand.controlsStyle = .original
     save(SettingsSample(), as: "settings-redesign", in: dir)
+    save(ParadoxPopoverContent(data: .sample, variant: .classicRight, feedbackManualAboveFooter: true), as: "popover-feedback-manual", in: dir)
+    save(ParadoxPopoverContent(data: .sample, variant: .centredStack, feedbackManualAboveFooter: true), as: "popover-feedback-manual-centred", in: dir)
+    var noModel = ParadoxPopoverData.sample; noModel.weekly = nil; noModel.top = nil
+    save(ParadoxPopoverContent(data: noModel, variant: .centredStack), as: "centred-no-model-usage", in: dir)
+    for option in AppearanceOption.allCases {
+        save(AppearanceOptionSample(option: option), as: "appearance-\(option.rawValue)", in: dir)
+    }
     save(FeedbackCard(m: FeedbackModel()).padding(20), as: "feedback", in: dir)
     save(ManualPage(scrolls: false).frame(width: 760), as: "manual", in: dir)
     save(SettingsSample(proposal: .add), as: "settings-add", in: dir)
