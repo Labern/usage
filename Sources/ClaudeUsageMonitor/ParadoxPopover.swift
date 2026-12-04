@@ -107,7 +107,7 @@ struct ParadoxPopoverData {
     var burnAt: String? = nil
     var burnIn: String? = nil
     /// "Predicted token burn at" before a time; without the "at" when there's no time to give.
-    var burnLabel: String { burnAt.map { $0.first?.isNumber == true } == true ? "Predicted token burn at" : "Predicted token burn" }
+    var burnLabel: String { "Predicted token burn at" }
     /// Limit resets left, when there are any, and what they are (shown on hover).
     var resets: Int? = nil
     var resetsDetail: String? = nil
@@ -574,15 +574,21 @@ struct ParadoxPopover: View {
 
     private var data: ParadoxPopoverData {
         let newest = monitor.recentTurns.first?.id
-        let burn = monitor.settings.showBurn
-            ? sessionRunOutEstimate(percent: monitor.syncState.sessionPercent,
-                                    resetsAt: monitor.syncState.sessionResetsAt)
-            : nil
-        // Shown, but you won't run out before the session resets: say so, rather than
-        // dropping the line (which made Show and Hide look the same).
-        let burnText: String? = !monitor.settings.showBurn ? nil
-            : burn.map { $0.formatted(date: .omitted, time: .shortened) }
-              ?? (monitor.syncState.sessionResetsAt != nil && monitor.activeLimit == nil ? "Not this session" : nil)
+        // Always a time: when you're on course to outlast the session, the time you
+        // would run out at this rate, with the day when it isn't today.
+        // The pace of the last 30 minutes of turns; idle that long, the session's average.
+        let factor = monitor.syncState.calibrationFactor ?? 0
+        let impacts = monitor.recentTurns.map { ($0.timestamp, $0.weightedCost * factor) }
+        let burn = !monitor.settings.showBurn ? nil
+            : recentBurnEstimate(percent: monitor.syncState.sessionPercent, impacts: impacts,
+                                 complete: monitor.recentTurns.count < 10)
+              ?? sessionRunOutEstimate(percent: monitor.syncState.sessionPercent,
+                                       resetsAt: monitor.syncState.sessionResetsAt, capAtReset: false)
+        let burnText: String? = burn.map { date in
+            Calendar.current.isDateInToday(date)
+                ? date.formatted(date: .omitted, time: .shortened)
+                : date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+        }
         return ParadoxPopoverData(
             percent: monitor.estimatedPercent,
             newSession: monitor.syncState.sessionResetsAt?.formatted(date: .omitted, time: .shortened),
@@ -737,7 +743,7 @@ func renderParadoxMockups(to folder: String) {
     out.limit = LimitNoticeData(newSession: "23:30", refillIn: "48 min", wrapping: true)
     save(ParadoxPopoverContent(data: out, variant: .classicRight), as: "limit-notice", in: dir)
     var calm = ParadoxPopoverData.sample
-    calm.burnAt = "Not this session"
+    calm.burnAt = "Thu 14:05"
     save(ParadoxPopoverContent(data: calm, variant: .centredStack), as: "centred-burn-after-reset", in: dir)
     calm.burnAt = nil
     save(ParadoxPopoverContent(data: calm, variant: .centredStack), as: "centred-burn-hidden", in: dir)

@@ -555,3 +555,26 @@ final class FastDateTests: XCTestCase {
         XCTAssertNil(parseUsageDate("2026-13-01T00:00:00Z"))
     }
 }
+
+
+final class RecentBurnTests: XCTestCase {
+    func testPaceOfLastHalfHour() {
+        let now = Date()
+        // 6% used in the last 30 min (0.2% per minute), 40% used: 60% left -> 300 min.
+        let impacts = [(now.addingTimeInterval(-60), 3.0), (now.addingTimeInterval(-1200), 3.0),
+                       (now.addingTimeInterval(-7200), 50.0)]          // outside the window: ignored
+        let t = recentBurnEstimate(percent: 40, impacts: impacts, complete: true, now: now)!
+        XCTAssertEqual(t.timeIntervalSince(now), 300 * 60, accuracy: 1)
+    }
+    func testIdleIsNil() {
+        let now = Date()
+        XCTAssertNil(recentBurnEstimate(percent: 10, impacts: [(now.addingTimeInterval(-4000), 2)], complete: true, now: now))
+    }
+    func testFullListUsesOldestTurn() {
+        let now = Date()
+        // List full: 10 turns of 1% over the last 10 minutes -> 1% per minute, 50% left -> 50 min.
+        let impacts = (0..<10).map { (now.addingTimeInterval(-Double($0) * 60 - 60), 1.0) }
+        let t = recentBurnEstimate(percent: 50, impacts: impacts, complete: false, now: now)!
+        XCTAssertEqual(t.timeIntervalSince(now), 50 * 60, accuracy: 1)
+    }
+}
