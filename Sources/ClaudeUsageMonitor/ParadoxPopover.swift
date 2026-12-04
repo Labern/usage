@@ -106,6 +106,8 @@ struct ParadoxPopoverData {
     /// Predicted usage burn: when the session runs out, and how long until then.
     var burnAt: String? = nil
     var burnIn: String? = nil
+    /// "Predicted token burn at" before a time; without the "at" when there's no time to give.
+    var burnLabel: String { burnAt.map { $0.first?.isNumber == true } == true ? "Predicted token burn at" : "Predicted token burn" }
     /// Limit resets left, when there are any, and what they are (shown on hover).
     var resets: Int? = nil
     var resetsDetail: String? = nil
@@ -293,7 +295,7 @@ struct ParadoxPopoverContent: View {
                         }
                         if let burnAt = data.burnAt {
                             VStack(alignment: .trailing, spacing: 3) {        // two lines, right-aligned, like New session
-                                Text("Predicted token burn at").font(Brand.sans(13)).foregroundStyle(Brand.muted)
+                                Text(data.burnLabel).font(Brand.sans(13)).foregroundStyle(Brand.muted)
                                 Text(burnAt).font(Brand.sans(13)).monospacedDigit().foregroundStyle(Brand.ink)
                             }
                             .fixedSize()
@@ -441,7 +443,7 @@ struct ParadoxPopoverContent: View {
                 Text("New session").font(Brand.sans(13)).foregroundStyle(Brand.muted)
                 Text(time).font(Brand.sans(22)).monospacedDigit().foregroundStyle(Brand.ink)
                 if let until = data.sessionIn { fact("In", until) }
-                if let burnAt = data.burnAt { fact("Predicted token burn at", burnAt).padding(.top, 7) }
+                if let burnAt = data.burnAt { fact(data.burnLabel, burnAt).padding(.top, 7) }
             }
         }
     }
@@ -580,7 +582,7 @@ struct ParadoxPopover: View {
         // dropping the line (which made Show and Hide look the same).
         let burnText: String? = !monitor.settings.showBurn ? nil
             : burn.map { $0.formatted(date: .omitted, time: .shortened) }
-              ?? (monitor.syncState.sessionResetsAt != nil && monitor.activeLimit == nil ? "After reset" : nil)
+              ?? (monitor.syncState.sessionResetsAt != nil && monitor.activeLimit == nil ? "Not this session" : nil)
         return ParadoxPopoverData(
             percent: monitor.estimatedPercent,
             newSession: monitor.syncState.sessionResetsAt?.formatted(date: .omitted, time: .shortened),
@@ -735,7 +737,7 @@ func renderParadoxMockups(to folder: String) {
     out.limit = LimitNoticeData(newSession: "23:30", refillIn: "48 min", wrapping: true)
     save(ParadoxPopoverContent(data: out, variant: .classicRight), as: "limit-notice", in: dir)
     var calm = ParadoxPopoverData.sample
-    calm.burnAt = "After reset"
+    calm.burnAt = "Not this session"
     save(ParadoxPopoverContent(data: calm, variant: .centredStack), as: "centred-burn-after-reset", in: dir)
     calm.burnAt = nil
     save(ParadoxPopoverContent(data: calm, variant: .centredStack), as: "centred-burn-hidden", in: dir)
