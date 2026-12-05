@@ -65,7 +65,7 @@ final class LocalUsageServer {
 
         // Debug-only: lets us inspect the real claude.ai usage API schema
         // live, instead of guessing field names.
-        if path == "/api/debug-usage-raw" {
+        if path == "/api/debug-usage-raw", connection.endpointIsLoopback {   // this Mac only, never the network
             UsageAPI.fetchRawUsageJSON { result in
                 let body: Data
                 switch result {
@@ -83,7 +83,7 @@ final class LocalUsageServer {
         // persistent store (domain + name only, never values) so we can see
         // whether login is reaching our app's store at all, and if so, for
         // which domain.
-        if path == "/api/debug-cookies" {
+        if path == "/api/debug-cookies", connection.endpointIsLoopback {   // this Mac only, never the network
             WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
                 let list = cookies.map { ["domain": $0.domain, "name": $0.name, "expires": $0.expiresDate?.description ?? "session"] }
                 let body = (try? JSONSerialization.data(withJSONObject: list, options: [.prettyPrinted])) ?? Data("[]".utf8)
@@ -91,6 +91,16 @@ final class LocalUsageServer {
             }
             return
         }
+
+        #if PERSONAL_BUILD
+        if path == "/api/debug-sniff", connection.endpointIsLoopback {   // this Mac only, never the network
+            ResetSniffer.run { out in
+                let body = (try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted])) ?? Data("{}".utf8)
+                self.send(status: "200 OK", contentType: "application/json", body: body, on: connection)
+            }
+            return
+        }
+        #endif
 
         var status = "200 OK"
         var contentType = "text/html; charset=utf-8"
@@ -259,3 +269,18 @@ setInterval(poll, 1000);
 </body>
 </html>
 """
+
+extension NWConnection {
+    /// True when the other end is this Mac (127.0.0.1 or ::1).
+    var endpointIsLoopback: Bool {
+        if case let .hostPort(host, _) = endpoint {
+            switch host {
+            case .ipv4(let a): return a == .loopback
+            case .ipv6(let a): return a == .loopback
+            case .name(let n, _): return n == "localhost"
+            @unknown default: return false
+            }
+        }
+        return false
+    }
+}

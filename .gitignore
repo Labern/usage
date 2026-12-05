@@ -4,3 +4,9 @@ Usage.app/
 icon/AppIcon.iconset/
 icon/icon_1024.png
 *.DS_Store
+
+dist/
+
+# Build output kept out of iCloud (renamed *.nosync, symlinked back)
+*.nosync
+.build

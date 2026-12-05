@@ -4,6 +4,83 @@ Durable, hard-won notes so the work can be picked up cold. Newest section on top
 
 ---
 
+## 2026-12-02 — ⇧⌘N new Claude window, PARADOX footer, AppKit entry point
+
+### ⇧⌘N → new Claude window (`ClaudeNewWindowShortcut` in `Settings.swift`)
+- The Claude desktop app has File → **"New Session in New Window"** with **no shortcut**.
+  Usage gives it ⇧⌘N by writing a macOS per-app menu shortcut into *Claude's* defaults:
+  `NSUserKeyEquivalents = { "New Session in New Window" = "@$n" }` in
+  `com.anthropic.claudefordesktop` (via `CFPreferencesSetAppValue`; Usage isn't sandboxed).
+- **Why this and not a Carbon hotkey + menu click:** pressing another app's menu item needs
+  Accessibility (TCC), which an ad-hoc-signed build loses on every rebuild. The defaults
+  route needs no permission, only fires inside Claude (Chrome keeps ⇧⌘N for incognito,
+  Finder for new folder), and the shortcut shows beside the menu item.
+- **Gotcha: Claude reads it at launch only.** Toggling the checkbox applies the next time
+  Claude opens. Proven to work in Electron by launching a throwaway second Claude copy and
+  reading its menu over System Events.
+- Applied at every Usage launch from `settings.newClaudeWindowShortcut` (default **on**);
+  switching it off only removes our own `@$n`, never a shortcut set by hand.
+- **Depends on the exact menu title.** If Anthropic renames the item, it silently stops.
+- "New window" here is Claude's pop-out (900×700, no sidebar). The app has **one main
+  window by design**; there's no deep link for the pop-out (`claude://code/new` opens in
+  the main window). A true second full window = second instance:
+  `open -n -a Claude --args --user-data-dir="<folder>"` (own sign-in per folder, shared
+  `~/.claude`). Labern: good to know, not wanted yet.
+
+### Correction, same day — the menu shortcut alone does NOT work
+- Claude's own interface binds **⇧⌘N to "New incognito chat"** (`new_incognito_chat`,
+  `app:"desktop"` in `ion-dist.asar`) and the page gets the key before the menu bar, so
+  the `NSUserKeyEquivalents` binding never fires. (Claude has user-editable shortcuts,
+  `customShortcuts`, but no new-window action among them.)
+- So Usage now **catches ⇧⌘N itself**: a Carbon hotkey (id 2) registered **only while
+  Claude is frontmost** (`syncNewClaudeWindowHotKey`, driven by
+  `NSWorkspace.didActivateApplicationNotification`), which takes the key before Claude
+  sees it, then presses the menu item over the Accessibility API
+  (`ClaudeNewWindowShortcut.pressMenuItem`). Other apps keep their own ⇧⌘N.
+- **Needs Accessibility for Usage** (System Settings → Privacy & Security). The build is
+  ad-hoc signed, so **every rebuild invalidates the grant** until Usage gets a stable
+  signing identity (the `setup-signing.sh` pattern from `~/Blueprints/macos-hotkey-agent`).
+- The one Carbon handler now reads `EventHotKeyID` to tell ⌘E (id 1) from ⇧⌘N (id 2).
+- The menu-shortcut write is kept: it shows ⇧⌘N beside the menu item after a relaunch.
+
+### Window placement and titles (same day)
+- After pressing the menu item, Usage finds the new window (AX window list before vs
+  after) and sets its frame: the **last frame the user left a placed window at**
+  (`settings.newClaudeWindowFrame`, AX coordinates: top-left origin, y down), else the
+  right half of the screen. Each extra window takes the first free 30pt step down-right.
+  "User moved it" is detected by comparing each placed window's frame with the frame Usage
+  gave it, on every front-app change and before each new window.
+- **Titles can't be set from outside**: `AXTitle` is not settable on Claude's windows. A
+  window's title is its session's name, so renaming the session is the only way.
+- Signing: `build_app.sh` signs with a keychain certificate (Developer ID → Apple
+  Development → ad-hoc), so the Accessibility grant survives rebuilds. Confirmed: after
+  the switch to the certificate, three rebuilds kept the grant.
+
+### Themes (same day)
+- `AppTheme` (`paradox` = pure black, default; `legacy` = the purple gradient) in
+  `Settings.swift`. Every window's backdrop is `AppBackground()`, which reads
+  `sharedMonitor.settings.theme` — add a theme there, not in each view. Settings →
+  Appearance switches it live. Text and accent colours are the same in both.
+- The phone dashboard (`LocalServer.swift`) has its own HTML colours and is not themed.
+
+### `AppSettings` decoding
+- Synthesised `Decodable` **throws on a missing key**, so adding a setting used to reset
+  every saved setting to defaults (`loadSettings` falls back on any decode error). There's
+  now a hand-written `init(from:)` using `decodeIfPresent` — add each new key there.
+
+### Footer
+- "Made by Labern" is now the ★★★★★ × PARADOX lockup (white, 20pt high, links to
+  paradoxica.co.uk) over `© <year> PARADOXICA Ltd. · ★★★★★ × PARADOX™`.
+  The vector is `Resources/paradox-lockup.svg`, copied into the bundle by `build_app.sh`
+  and loaded as a template `NSImage` (uses `currentColor`, so `foregroundStyle` tints it).
+
+### Empty "Usage Settings" window at launch
+- The placeholder SwiftUI scene `Settings { EmptyView() }` opened as an empty 900×450
+  window at every launch when built with the current SDK. Fixed by dropping the SwiftUI
+  `App` entirely: `@main enum UsageMain` creates `NSApplication`, sets the delegate, runs.
+
+---
+
 ## 2026-06-25 — Global hotkey toggle + custom Claude Code status line
 
 ### What was built
@@ -109,3 +186,104 @@ popover show/close (`NSApp.activate(ignoringOtherApps: true)` on show).
 - **Must relaunch to pick up changes:** `pkill -f "Usage.app"; sleep 1; open /Applications/Usage.app`.
 - Run as the **`.app` bundle**, never the raw binary (WKWebView cookie storage is keyed
   to the bundle id).
+
+## Personal vs production builds (2026-12-03)
+
+- `./build_app.sh` = **personal** (development) build, compiled with `-DPERSONAL_BUILD`, installed to /Applications.
+  Only this build has: ~~⇧⌘N new Claude window~~ (moved out of Usage entirely, 2026-12-03, see below) (Accessibility + writing Claude's preferences — forbidden in the
+  App Store sandbox), the phone-dashboard server on port 8731 (answers the LAN; its debug routes now answer
+  only 127.0.0.1), the `--open-manual/--open-feedback/--open-settings` test switches, and ~~the temporary
+  DEBUG · MENU BAR LOOK picker in Settings~~ (replaced by Presets for everyone, 2026-12-03), plus the loopback-only `/api/debug-usage-raw`, `/api/debug-cookies`, `/api/debug-sniff`. Labern: ⇧⌘N must never be removed, and never be in a published build.
+- `./build_app.sh --production` = what customers get: none of the above is compiled in (verified with
+  `strings` — no "New Session in New Window", no "claudefordesktop"). Signed into `dist/Usage.app`, not
+  installed. Ship with `mac-release dist/Usage.app --out dist`.
+- Network calls in production: claude.ai usage (the user's own session), Feedback (only when the user sends
+  it), Sentinel (a breakage key + app/OS version to paradoxica.co.uk — no usage data). Declare both in the
+  privacy policy / App Store labels.
+- App Store precedent (checked 2026-12-03): at least seven Claude usage trackers are on the Mac App Store
+  (e.g. ClaUse Bar, TokenWatch, Usage for Claude + ChatGPT); several sandboxed; the ones with Claude in the
+  name carry "not affiliated with Anthropic". Signing in to claude.ai in a web view is still a grey area under
+  Anthropic's Consumer Terms (automated access).
+
+## ⇧⌘N moved out of Usage (2026-12-03)
+
+The Claude "new window" shortcut is no longer part of Usage at all (no setting, no code, no Accessibility use).
+Labern: "remove it from the app completely … make it a functionality on my computer personally and privately."
+It lives on as a separate personal helper, `~/Desktop/Clean/claude-new-window/` (no UI, starts at login via a
+LaunchAgent, bundle id com.labern.claude-new-window). Usage therefore needs no Accessibility permission, which
+also simplifies the App Store version. Old settings files with `newClaudeWindowShortcut` still load (unknown
+keys are ignored).
+
+## Session 2026-12-03 — settings, CPU, menu bar presets, resets & credits
+
+### How it works now (non-obvious)
+- **Scanning is event-driven:** FSEvents (file events, 0.5 s latency) on `~/.claude/projects`, plus a 300 s
+  safety-net scan. Read offsets persist in `~/Library/Application Support/ClaudeUsageMonitor/scan-offsets.json`;
+  the first scan after launch *seeds* Recent Turns without counting their cost again. Before this, launch
+  re-read ~619 MB and idle CPU sat at 3–12%; now idle is 0.0% (measured with `top`). He treats >1% idle as a bug.
+- **Menu bar icon is cached** (`cachedIcon`); re-render only when percent/look/colour changes.
+- **Settings window sizing:** measure off-screen with
+  `NSHostingView(rootView: LiveSettingsView(monitor:, scrolls: false)).fittingSize`, debounced 60 ms on
+  `monitor.$settings`; `hosting.sizingOptions = []`, `safeAreaRegions = []`, `window.setFrame` (not
+  setContentSize); clamp to the screen and let the page scroll. Measuring *inside* the live window caused a
+  resize loop (1028↔1076 pt at 100% CPU). Closes on Esc, ×, and app resign-active. Floating level.
+- **Feedback/Manual windows** must be `.floating` too (Settings and the popover are), placed left of Settings
+  or centred — otherwise they open underneath.
+- **Menu bar looks** (`MenuBarLooks.swift`): every look is built from `menuBarText` split by the separator, so
+  the Percentage / Last turn / Next session toggles apply to all looks. Presets = look + sensible toggles
+  (`AppSettings.apply(preset:)`): Original, Two Tone, Compact, Two Tone Alternate, Ultra Minimalist.
+- **Pie colour:** Legacy (thresholds) | Solid (one colour = `WheelPalette` at the tip, default) | Gradient
+  (per-pixel conic via `WheelPalette.fillConic`). The Ring icon always uses the gradient.
+  `drawConicGradient` is unavailable on macOS — hence per-pixel bitmaps.
+- **Limit resets & credits:** `/api/organizations/{org}/usage?cedar_ember=1` (the query flag is what
+  claude.ai/settings/usage sends; without it `cedar_ember` is null). Resets = `cedar_ember.grants[]`
+  (`resets_left`, `ends_at`, `paused`, `clears`, `gives_back_weekly`): full reset clears `seven_day`; model
+  ("Fable") resets give back weekly instead. Credits = `spend` (`used`/`limit` in minor units + exponent,
+  `enabled`, `balance`). Also seen: `/prepaid/credits`, `/prepaid/bundles`, `/overage_credit_grant`. Parsers
+  in `UsageCore/ResetsCredits.swift`; Sentinel check `usage-api-resets`. Most other codenamed top-level keys
+  (amber_*, tangelo, …) are null for him.
+- **Finding hidden endpoints:** personal build `curl 127.0.0.1:8731/api/debug-sniff` loads
+  claude.ai/settings/usage in a hidden WKWebView (Usage's own sign-in), wraps `fetch`, returns every `/api/`
+  call + 4 KB of each body and the page's reset/credit lines. curl to claude.ai directly gets 403 (Cloudflare).
+
+### Gotchas & fixes
+- `parseUsageDate` failed on whole-second times (`2026-12-10T22:00:00+00:00`); now falls back to
+  `.withInternetDateTime`. The resets' `ends_at` comes that way.
+- `ImageRenderer` (`Usage --render <dir>`) can't draw NSViewRepresentable (renders a yellow ⃠ box — the size
+  slider) or ScrollView, hence `LiveSettingsView(scrolls: false)` for renders.
+- Build in `$TMPDIR/usage-build`: iCloud xattrs on ~/Desktop break codesign ("resource fork, Finder
+  information, or similar detritus").
+- UI checks: **never** osascript/AX/screencapture (prompts him). Window bounds without permission:
+  `CGWindowListCopyWindowInfo`; CPU: `top`/`sample`; visuals: the renderer.
+
+### Design decisions this session (see DESIGN.md for the full spec)
+- Choices are **underline words** (segmented hairline rolled back live: "looks terrible here"); on/off is
+  **On | Off** words (capsule switch hated). Controls in one right-hand column.
+- Presets: **two-column grid of dot + word cells, full width** ("a column of two, like it was before"); two
+  right-aligned lines were "hideous".
+- "Predicted token burn at" — exact wording, not "Runs out at".
+- "New in Claude Code" watcher removed forever.
+- Feedback/Manual live in the Settings title row (right, clear of the ×), not in the popover.
+- Every ★★★★★ × PARADOX™ mark is a link (pointing hand + hover dim) — keep/undo still his call.
+- Resets N + Credits X/Y under Weekly/Top Model; Settings › Developer › Developer mode (on by default).
+- Ideas parked by him: "Time to take a rest?" at 100% (maybe, as a joke); user-picked wheel colours.
+
+### Open items
+- Out-of-usage bar doesn't yet mention an available reset. Encrypt local usage history on disk. App Store
+  version (sandbox, folder access, listing, "not affiliated" line, real bundle id). Final menu bar look pick.
+- Org move to github.com/PARADOXICALtd: plan done in a separate session; first five (Usage, Focus, Combray,
+  hub, PARADOX HQ/OS) await his "go"; Combray must stop pulling updates from GitHub before going private.
+
+## Performance pass (2026-12-03)
+Measured before → after on 730 MB of transcripts (67 files):
+- Launch: 10+ s CPU, 774 MB peak → 0.35 s, 56 MB (no cache: 3.8 s, 272 MB peak, most of it mapped file pages macOS can drop). Idle: 0–2.5% CPU, 22 MB.
+- **Cause 1:** Insights read every transcript into a Swift String at every launch, split it, copied every line and searched each with `String.contains` (Unicode-aware, character by character). **Fix:** `UsageCore/LineScan.swift`: files are mapped, lines are found with `memchr`, filters use `memmem` on raw bytes, and only candidate lines (~2%) are decoded. Insights keeps per-file totals in `insights-cache.json` (0600, token counts only), keyed by size and date, so only changed files are read again.
+- **Cause 2:** `parseUsageDate` built two or three ICU formatters per call (17k turns). **Fix:** a hand parser for the ISO 8601 shape, with shared formatters as fallback. `FastDateTests` checks it against Foundation to the microsecond.
+- **Cause 3:** the tailer sent each turn to the main thread separately and re-sorted the recent list every time. **Fix:** `read(_:from:)` batches per file.
+- **Bug fixed along the way:** the tailer used to move its read position to the end of the file even when the last line was half written, so a turn written mid-read was lost. It now stops at the last newline.
+- The menu bar button is only set when its image or title actually changes, and refreshes from bursts of changes are merged into one. The turn "pulse" spin runs only when the icon is the pie, and is skipped under Reduce Motion. Before, it flashed a pie even with the Ring or Off chosen.
+- Still known: `memmem` is the remaining cold-start cost (~0.7 s); the Legacy popover's teal dot uses a SwiftUI `repeatForever` while the popover is open (Legacy look only).
+- Measure with `$TMPDIR/measure-usage.sh cold|warm` (kill, launch, 8 s of RSS + CPU time), then `top -l 6 -s 3 -pid <pid> -stats pid,cpu,mem`.
+
+## Ideas for later
+- **Tell me when to /compact** (Labern, 2026-12-05: "I keep running out and no one is telling me to /compact"). Usage already reads every transcript: it could see a conversation's context growing (input + cache tokens per turn) and say "This chat would save tokens with /compact" in the popover or as a notification, per session. Not built yet.

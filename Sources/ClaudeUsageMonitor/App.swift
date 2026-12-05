@@ -126,6 +126,10 @@ func positionWindow(_ window: NSWindow, relativeTo anchorFrame: NSRect?, side: W
 final class UsageMonitor: ObservableObject {
     @Published var lastTurn: TurnUsage?
     @Published var lastTurnPercentImpact: Double?
+    /// Limit resets left (claude.ai's "Limit resets · N available"); nil until read.
+    @Published var limitResets: LimitResets?
+    /// Usage credits (claude.ai's `spend`); nil until read.
+    @Published var credits: UsageCredits?
     @Published var recentTurns: [TurnUsage] = []
     @Published var turnCount: Int = 0
     /// Reference "now" the RECENT TURNS relative-time labels are measured
@@ -140,11 +144,13 @@ final class UsageMonitor: ObservableObject {
     /// the popover's own frame while it's open, falling back to the menu bar
     /// button. Set once by AppDelegate at launch.
     var anchorFrameProvider: (() -> NSRect?)?
+    /// The newest usage-limit line Claude Code wrote (see UsageCore/LimitEvents).
+    @Published var limitEvent: LimitEvent?
 
     /// fileOffsets and seenMessageIDs are touched only on scanQueue — all
     /// transcript reading (including the full-history launch scan, which can
     /// be hundreds of MB) happens there so the main thread never blocks on
-    /// file I/O. UI state is still mutated on main inside processLine.
+    /// file I/O. UI state is still mutated on main, from read(_:from:).
     private var fileOffsets: [String: UInt64] = [:]
     private var seenMessageIDs = Set<String>()
     private let scanQueue = DispatchQueue(label: "UsageMonitor.transcriptScan", qos: .utility)
@@ -187,7 +193,11 @@ final class UsageMonitor: ObservableObject {
         if settings.showLastTurn, let impact = lastTurnPercentImpact {
             segments.append(String(format: "+%.2f%% last turn", impact))
         }
-        if settings.showNextSession, let resets = syncState.sessionResetsAt {
+        if let limit = activeLimit {
+            // Out of usage: say so, in place of the next-session time.
+            let resets = limit.resetsAt ?? syncState.sessionResetsAt
+            segments.append(resets.map { "Out until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Out of usage")
+        } else if settings.showNextSession, let resets = syncState.sessionResetsAt {
             segments.append("New session at \(resets.formatted(date: .omitted, time: .shortened))")
         }
         if segments.isEmpty && !settings.showPieIcon {
@@ -233,8 +243,14 @@ final class UsageMonitor: ObservableObject {
     func start() {
         guard !hasStarted else { return }
         hasStarted = true
+        // Event-driven: macOS wakes us when a transcript changes (FSEvents), so
+        // with Claude idle Usage does no work at all. The first scan resumes from
+        // the read positions saved last time; a slow safety-net scan catches
+        // anything an event missed.
+        scanQueue.async { self.loadOffsets() }
         scheduleScan()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        startWatching()
+        timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
             self?.scheduleScan()
         }
         // Safety-net background re-check even if no turns happen for a while.
@@ -243,8 +259,12 @@ final class UsageMonitor: ObservableObject {
         }
         if isConnected { refreshNow() }
 
+        #if PERSONAL_BUILD
+        // The phone dashboard server: personal builds only. It answers on the
+        // local network, so a published build must never start it.
         localServer.statusProvider = { [weak self] in self?.statusSnapshot() ?? [:] }
         localServer.start()
+        #endif
         insightsAnalyzer.refresh(weeklyPercent: syncState.weeklyPercent, sessionPercent: syncState.sessionPercent, sessionResetsAt: syncState.sessionResetsAt)
     }
 
@@ -306,7 +326,13 @@ final class UsageMonitor: ObservableObject {
                     self.syncState.lastFetchFailed = true
                     saveSyncState(self.syncState)
                     self.statusMessage = "Auto-sync failed: \(error.localizedDescription)"
+                    // Sentinel: the endpoint itself misbehaving for an hour (not a lapsed sign-in, not being offline).
+                    let e = error as NSError
+                    if e.domain == "UsageAPI", e.code == 5 || (e.code >= 300 && e.code != 401 && e.code != 403) {
+                        Sentinel.failing("usage-api-status", detail: e.code == 5 ? "not JSON" : "HTTP \(e.code)")
+                    }
                 case .success(let json):
+                    Sentinel.fine("usage-api-status")
                     self.applyUsageJSON(json)
                 }
             }
@@ -321,6 +347,11 @@ final class UsageMonitor: ObservableObject {
         var newTopModelPercent: Double?
         var newTopModelName: String?
 
+        // Sentinel: the fields the headline number comes from. If they go, the API changed under us.
+        let five = json["five_hour"] as? [String: Any], seven = json["seven_day"] as? [String: Any]
+        if five?["utilization"] == nil || seven?["utilization"] == nil {
+            Sentinel.report("usage-api-shape", detail: "top-level keys: " + json.keys.sorted().joined(separator: ", "))
+        }
         if let fiveHour = json["five_hour"] as? [String: Any] {
             newSessionPercent = (fiveHour["utilization"] as? NSNumber)?.doubleValue
             if let s = fiveHour["resets_at"] as? String { newSessionResets = UsageAPI.parseDate(s) }
@@ -329,6 +360,10 @@ final class UsageMonitor: ObservableObject {
             newWeeklyPercent = (sevenDay["utilization"] as? NSNumber)?.doubleValue
             if let s = sevenDay["resets_at"] as? String { newWeeklyResets = UsageAPI.parseDate(s) }
         }
+        limitResets = parseLimitResets(json)
+        credits = parseUsageCredits(json)
+        if json["cedar_ember"] == nil { Sentinel.report("usage-api-resets", detail: "no cedar_ember block: limit resets can't be shown") }
+
         // Model-scoped weekly limit (the top model's own allowance, e.g. Fable).
         if let limits = json["limits"] as? [[String: Any]] {
             for limit in limits where (limit["kind"] as? String) == "weekly_scoped" {
@@ -370,7 +405,7 @@ final class UsageMonitor: ObservableObject {
             lastTurnPercentImpact = nil
         }
         // delta == 0.0: same integer percent as before — API hasn't ticked yet.
-        // Leave lastTurnPercentImpact at the calibrated estimate set in processLine.
+        // Leave lastTurnPercentImpact at the calibrated estimate set in read(_:from:).
 
         syncState.sessionPercent = sessionPercent
         syncState.sessionResetsAt = newSessionResets
@@ -385,6 +420,87 @@ final class UsageMonitor: ObservableObject {
         statusMessage = "Auto-synced from your account."
     }
 
+    // MARK: Watching transcripts without polling
+
+    private var eventStream: FSEventStreamRef?
+    private var pendingPaths: Set<String> = []     // main thread
+    private var pendingFull = false                 // main thread
+    private var seedTurns = false                   // scan queue: first scan after resuming
+    private var lastOffsetSave = Date.distantPast   // scan queue
+    private var scanTurnCount = 0                   // scan queue: the count that gets saved
+
+    private func startWatching() {
+        var ctx = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
+                                       retain: nil, release: nil, copyDescription: nil)
+        let callback: FSEventStreamCallback = { _, info, _, paths, _, _ in
+            guard let info else { return }
+            let me = Unmanaged<UsageMonitor>.fromOpaque(info).takeUnretainedValue()
+            let changed = (unsafeBitCast(paths, to: NSArray.self) as? [String] ?? []).filter { $0.hasSuffix(".jsonl") }
+            if !changed.isEmpty { me.scheduleScan(paths: changed) }
+        }
+        let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes)
+        guard let stream = FSEventStreamCreate(nil, callback, &ctx, [projectsDir.path] as CFArray,
+                                               FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.5, flags) else { return }
+        FSEventStreamSetDispatchQueue(stream, .main)
+        FSEventStreamStart(stream)
+        eventStream = stream
+    }
+
+    private static let offsetsURL: URL = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ClaudeUsageMonitor", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("scan-offsets.json")
+    }()
+
+    private struct SavedOffsets: Codable { var offsets: [String: UInt64]; var turnCount: Int }
+
+    /// Scan queue. Resume where the last run stopped reading, so a launch reads
+    /// only what's new instead of the whole history.
+    private func loadOffsets() {
+        guard let data = try? Data(contentsOf: Self.offsetsURL),
+              let saved = try? JSONDecoder().decode(SavedOffsets.self, from: data) else { return }
+        fileOffsets = saved.offsets
+        scanTurnCount = saved.turnCount
+        seedTurns = true
+        DispatchQueue.main.async { self.turnCount = saved.turnCount }
+    }
+
+    /// Scan queue.
+    func saveOffsets(force: Bool = false) {
+        guard force || Date().timeIntervalSince(lastOffsetSave) > 20 else { return }
+        lastOffsetSave = Date()
+        if let data = try? JSONEncoder().encode(SavedOffsets(offsets: fileOffsets, turnCount: scanTurnCount)) {
+            try? data.write(to: Self.offsetsURL, options: .atomic)
+        }
+    }
+
+    /// Called at quit so the next launch resumes exactly.
+    func saveOffsetsNow() {
+        scanQueue.sync { saveOffsets(force: true) }
+    }
+
+    /// Scan queue. After resuming, fill the recent-turns list from the end of
+    /// the newest transcripts, without counting those turns again.
+    private func seedRecentTurns(from files: [URL]) {
+        let newest = files.sorted {
+            ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) >
+            ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
+        }.prefix(6)
+        for url in newest {
+            guard let mapped = JSONL.mapped(url) else { continue }
+            // Only what was read last time (up to the saved offset): turns written while
+            // Usage was closed are left for tail() to count, not marked seen here.
+            let bound = Int(min(fileOffsets[url.path] ?? 0, UInt64(mapped.count)))
+            guard bound > 0 else { continue }
+            let data = mapped.prefix(bound)
+            // The last 400 KB is plenty for ten recent turns. Skip the first, cut-off line.
+            var start = max(0, data.count - 400_000)
+            if start > 0, let nl = data[start...].firstIndex(of: 0x0A) { start = nl + 1 }
+            read(data, from: start, sessionPath: url.path, seeding: true)
+        }
+    }
+
     private func allTranscriptFiles() -> [URL] {
         guard let enumerator = FileManager.default.enumerator(
             at: projectsDir, includingPropertiesForKeys: nil
@@ -396,62 +512,84 @@ final class UsageMonitor: ObservableObject {
     /// (the launch full-history read can take a while), the tick is skipped
     /// rather than queued up — fileOffsets make the next one resume exactly
     /// where the last left off.
-    private func scheduleScan() {
+    /// Main thread. `paths`: just these files (an FSEvents wake-up); nil: list
+    /// and read everything (launch, safety net). Requests that arrive while a
+    /// scan runs are merged and run straight after, never dropped.
+    private func scheduleScan(paths: [String]? = nil) {
+        if let paths { pendingPaths.formUnion(paths) } else { pendingFull = true }
         guard !scanInFlight else { return }
+        let full = pendingFull, only = pendingPaths
+        pendingFull = false; pendingPaths = []
         scanInFlight = true
         scanQueue.async { [weak self] in
             guard let self = self else { return }
-            self.scanAndPoll()
-            DispatchQueue.main.async { self.scanInFlight = false }
+            if full { self.scanAndPoll() } else { for p in only { self.tail(URL(fileURLWithPath: p)) }; self.saveOffsets() }
+            DispatchQueue.main.async {
+                self.scanInFlight = false
+                if self.pendingFull || !self.pendingPaths.isEmpty { self.scheduleScan(paths: []) }
+            }
         }
     }
 
     private func scanAndPoll() {
-        for url in allTranscriptFiles() { tail(url) }
+        let files = allTranscriptFiles()
+        if seedTurns { seedTurns = false; seedRecentTurns(from: files) }
+        for url in files { tail(url) }
+        saveOffsets()
     }
 
     private func tail(_ url: URL) {
         let path = url.path
-        guard let fileHandle = try? FileHandle(forReadingFrom: url) else { return }
-        defer { try? fileHandle.close() }
-
-        let currentOffset = fileOffsets[path] ?? 0
-        guard let size = try? fileHandle.seekToEnd(), size > currentOffset else {
-            fileOffsets[path] = (try? fileHandle.seekToEnd()) ?? currentOffset
-            return
-        }
-        try? fileHandle.seek(toOffset: currentOffset)
-        let newData = fileHandle.readDataToEndOfFile()
-        fileOffsets[path] = size
-
-        guard let text = String(data: newData, encoding: .utf8) else { return }
-        for line in text.split(separator: "\n") {
-            processLine(String(line), sessionPath: path)
-        }
+        guard let data = JSONL.mapped(url) else { return }
+        let size = UInt64(data.count)
+        var offset = fileOffsets[path] ?? 0
+        if offset > size { offset = 0 }            // replaced or truncated: read it afresh
+        guard size > offset else { return }
+        let consumed = read(data, from: Int(offset), sessionPath: path, seeding: false)
+        fileOffsets[path] = offset + UInt64(consumed)   // a half-written last line waits for the next read
     }
 
-    private func processLine(_ line: String, sessionPath: String) {
-        guard let turn = parseTurnUsage(fromLine: line, sessionPath: sessionPath) else { return }
-
-        guard !seenMessageIDs.contains(turn.id) else { return }
-        seenMessageIDs.insert(turn.id)
+    /// Scan queue. Reads every complete line from `start`, then hands the new
+    /// turns to the main thread in one go (not one hop and re-sort per turn).
+    @discardableResult
+    private func read(_ data: Data, from start: Int, sessionPath: String, seeding: Bool) -> Int {
+        var turns: [TurnUsage] = []
+        var limit: LimitEvent?
+        let consumed = JSONL.forEachLine(in: data, from: start) { line in
+            if let event = parseLimitEvent(fromBytes: line, sessionPath: sessionPath),
+               limit == nil || event.timestamp >= limit!.timestamp { limit = event }
+            if let turn = parseTurnUsage(fromBytes: line, sessionPath: sessionPath),
+               turn.model != "<synthetic>",                 // Claude Code's zero-token system lines, not turns
+               !seenMessageIDs.contains(turn.id) {
+                seenMessageIDs.insert(turn.id)
+                turns.append(turn)
+            }
+        }
+        if !seeding { scanTurnCount += turns.count }
+        guard !turns.isEmpty || limit != nil else { return consumed }
 
         DispatchQueue.main.async {
-            self.turnCount += 1
-            self.recentTurns.append(turn)
-            self.recentTurns.sort { $0.timestamp > $1.timestamp }
-            if self.recentTurns.count > 10 { self.recentTurns = Array(self.recentTurns.prefix(10)) }
-            self.syncState.accumulatedWeightedCost += turn.weightedCost
+            if let event = limit, self.limitEvent == nil || event.timestamp >= self.limitEvent!.timestamp {
+                self.limitEvent = event
+            }
+            guard !turns.isEmpty else { return }
+            if !seeding {   // seeded turns were already counted by an earlier run
+                self.turnCount += turns.count
+                self.syncState.accumulatedWeightedCost += turns.reduce(0) { $0 + $1.weightedCost }
+            }
+            self.recentTurns = Array((self.recentTurns + turns).sorted { $0.timestamp > $1.timestamp }.prefix(10))
 
             // Only update lastTurn and per-turn impact when this is the chronologically newest turn.
-            if self.lastTurn == nil || turn.timestamp >= self.lastTurn!.timestamp {
-                self.lastTurn = turn
-                if let factor = self.syncState.calibrationFactor, factor > 0, turn.weightedCost > 0 {
-                    self.lastTurnPercentImpact = turn.weightedCost * factor
+            if let newest = turns.max(by: { $0.timestamp < $1.timestamp }),
+               self.lastTurn == nil || newest.timestamp >= self.lastTurn!.timestamp {
+                self.lastTurn = newest
+                if let factor = self.syncState.calibrationFactor, factor > 0, newest.weightedCost > 0 {
+                    self.lastTurnPercentImpact = newest.weightedCost * factor
                 }
             }
-            self.fetchAfterTurn()
+            if !seeding { self.fetchAfterTurn() }
         }
+        return consumed
     }
 }
 
@@ -467,7 +605,7 @@ struct GaugeView: View {
                 .trim(from: 0, to: percent / 100)
                 .stroke(
                     AngularGradient(
-                        colors: [.accentTeal, .accentViolet, .accentPink],
+                        colors: WheelPalette.colors,
                         center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)
                     ),
                     style: StrokeStyle(lineWidth: 14, lineCap: .round)
@@ -619,6 +757,21 @@ struct PhoneDashboardPanel: View {
 
 // MARK: - Inline turn row (used in main popover)
 
+/// What a turn cost, as a share of the plan. The newest turn uses the live
+/// figure when there is one: it may be the real API delta, not an estimate.
+func turnImpactText(_ turn: TurnUsage, calibrationFactor: Double?, isLatest: Bool, latestImpact: Double?) -> String? {
+    let value: Double?
+    if isLatest, let live = latestImpact {
+        value = live
+    } else if let factor = calibrationFactor, factor > 0, turn.weightedCost > 0 {
+        value = turn.weightedCost * factor
+    } else {
+        value = nil
+    }
+    guard let v = value else { return nil }
+    return v < 0.005 ? "<0.01%" : String(format: "+%.2f%%", v)
+}
+
 private struct RecentTurnRow: View {
     let turn: TurnUsage
     let calibrationFactor: Double?
@@ -627,18 +780,7 @@ private struct RecentTurnRow: View {
     let now: Date
 
     private var impactText: String? {
-        // Use the live lastTurnPercentImpact for the newest entry — it may
-        // reflect the real API delta rather than a calibrated estimate.
-        let value: Double?
-        if isLatest, let live = latestImpact {
-            value = live
-        } else if let factor = calibrationFactor, factor > 0, turn.weightedCost > 0 {
-            value = turn.weightedCost * factor
-        } else {
-            value = nil
-        }
-        guard let v = value else { return nil }
-        return v < 0.005 ? "<0.01%" : String(format: "+%.2f%%", v)
+        turnImpactText(turn, calibrationFactor: calibrationFactor, isLatest: isLatest, latestImpact: latestImpact)
     }
 
     var body: some View {
@@ -665,6 +807,42 @@ private struct RecentTurnRow: View {
     }
 }
 
+// MARK: - ★★★★★ × PARADOX lockup (footer mark)
+
+/// The real vector lockup, shipped in the bundle's Resources by build_app.sh
+/// and drawn as a template so one colour tints the whole mark. Falls back to
+/// the mark as text if the file is ever missing (e.g. a raw `swift run`).
+struct ParadoxLockup: View {
+    private static let image: NSImage? = {
+        guard let url = Bundle.main.url(forResource: "paradox-lockup", withExtension: "svg"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        image.isTemplate = true
+        return image
+    }()
+
+    private static let year = Calendar.current.component(.year, from: Date())
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            if let image = Self.image {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(height: 26)
+                    .foregroundStyle(.white)
+            }
+            Spacer()
+            Text("© \(String(Self.year)) PARADOXICA Ltd. · ★★★★★ × PARADOX™")
+                .font(.system(size: 10))
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(.white.opacity(0.45))
+        }
+        // The whole mark is the click target, not just its inked pixels.
+        .contentShape(Rectangle())
+    }
+}
+
 // MARK: - Main popover content
 
 struct MenuContentView: View {
@@ -672,15 +850,37 @@ struct MenuContentView: View {
     @State private var pulse = false
 
     var body: some View {
+        // The whole popover, wheel included, at the size chosen in Settings.
+        ScaledToFit(scale: CGFloat(monitor.settings.textScale)) {
+            Group {
+                if monitor.settings.layout == .paradox {
+                    ParadoxPopover(monitor: monitor)
+                } else if monitor.settings.layout == .paradoxCentred {
+                    ParadoxPopover(monitor: monitor, variant: .centredStack)
+                } else {
+                    standardBody
+                }
+            }
+        }
+    }
+
+    private var standardBody: some View {
         ZStack {
-            LinearGradient(colors: [.bgDeep, .bgMid, .bgDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+            AppBackground()
 
             VStack(alignment: .leading, spacing: 18) {
+                // Minimalist keeps only the gauge, three recent turns and the
+                // branding, with a cog and Quit in the header. The connect
+                // panel still appears when it's needed: not connected yet,
+                // or the last sync failed.
+                let minimalist = monitor.settings.layout == .minimalist
+
                 HStack {
                     Text("Usage")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(.white)
                     Spacer()
+                    if !minimalist {
                     Button {
                         monitor.openInsights()
                     } label: {
@@ -699,6 +899,7 @@ struct MenuContentView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Turn history")
+                    }
                     Button {
                         monitor.openSettings()
                     } label: {
@@ -708,12 +909,19 @@ struct MenuContentView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Settings")
+                    if minimalist {
+                        Button("Quit") { NSApplication.shared.terminate(nil) }
+                            .font(.system(size: 13))
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.white.opacity(0.6))
+                    } else {
                     Circle()
                         .fill(Color.accentTeal)
                         .frame(width: 9, height: 9)
                         .opacity(pulse ? 1 : 0.3)
                         .animation(.easeInOut(duration: 1).repeatForever(autoreverses: true), value: pulse)
                         .onAppear { pulse = true }
+                    }
                 }
 
                 HStack(spacing: 20) {
@@ -751,7 +959,7 @@ struct MenuContentView: View {
                         Text("RECENT TURNS")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(.white.opacity(0.45))
-                        ForEach(Array(monitor.recentTurns.prefix(5))) { turn in
+                        ForEach(Array(monitor.recentTurns.prefix(minimalist ? 3 : 5))) { turn in
                             RecentTurnRow(
                                 turn: turn,
                                 calibrationFactor: monitor.syncState.calibrationFactor,
@@ -763,7 +971,7 @@ struct MenuContentView: View {
                     }
                 }
 
-                if let predicted = sessionRunOutEstimate(
+                if !minimalist, let predicted = sessionRunOutEstimate(
                     percent: monitor.syncState.sessionPercent,
                     resetsAt: monitor.syncState.sessionResetsAt
                 ) {
@@ -779,12 +987,17 @@ struct MenuContentView: View {
                     }
                 }
 
-                Divider().background(Color.white.opacity(0.1))
-                ConnectPanel(monitor: monitor)
+                if !minimalist || !monitor.isConnected || monitor.syncState.lastFetchFailed {
+                    Divider().background(Color.white.opacity(0.1))
+                    ConnectPanel(monitor: monitor)
+                }
 
-                Divider().background(Color.white.opacity(0.1))
-                PhoneDashboardPanel(monitor: monitor)
+                if !minimalist {
+                    Divider().background(Color.white.opacity(0.1))
+                    PhoneDashboardPanel(monitor: monitor)
+                }
 
+                if !minimalist {
                 Divider().background(Color.white.opacity(0.1))
                 HStack {
                     Text("\(monitor.turnCount) turns tracked locally")
@@ -797,18 +1010,17 @@ struct MenuContentView: View {
                         .foregroundStyle(.white.opacity(0.5))
                 }
 
-                HStack {
-                    Spacer()
-                    Button {
-                        NSWorkspace.shared.open(URL(string: "https://www.instagram.com/labern")!)
-                    } label: {
-                        Text("Made by Labern 🐿️ (and Claude 👀)")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.white.opacity(0.25))
-                    }
-                    .buttonStyle(.plain)
-                    Spacer()
                 }
+
+                Divider().background(Color.white.opacity(0.1))
+                Button {
+                    NSWorkspace.shared.open(URL(string: "https://paradoxica.co.uk")!)
+                } label: {
+                    ParadoxLockup()
+                }
+                .buttonStyle(.plain)
+                .help("paradoxica.co.uk")
+                .markLink()
             }
             .padding(20)
         }
@@ -835,7 +1047,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotKeyRefE: EventHotKeyRef?
     private var hotKeyHandlerRef: EventHandlerRef?
 
+    func applicationWillTerminate(_ notification: Notification) {
+        sharedMonitor.saveOffsetsNow()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if PERSONAL_BUILD
+        // `Usage --open-manual` / `--open-feedback`: open that window at launch (for testing resizing).
+        #endif
+        if CommandLine.arguments.contains("--open-manual") { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { FeedbackManualWindows.shared.openManual() } }
+        let launchedAt = Date()
+        if CommandLine.arguments.contains("--cycle-looks") {      // test: change look and icon like rapid clicking
+            var n = 0
+            Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { t in
+                if n == 0, Date().timeIntervalSince(launchedAt) < 50 { return }   // after the launch scan
+                n += 1
+                let looks = MenuBarLook.allCases
+                sharedMonitor.settings.menuBarLook = looks[n % looks.count]
+                sharedMonitor.settings.menuIcon = [MenuIcon.pie, .ring, .off][n % 3]
+                if n >= 20 { t.invalidate() }
+            }
+        }
+        if CommandLine.arguments.contains("--open-settings") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { sharedMonitor.openSettings() } }
+        if CommandLine.arguments.contains("--open-feedback") { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { FeedbackManualWindows.shared.openFeedback() } }
         sharedMonitor.start()
 
         // Launch automatically at login from now on. Idempotent — registering
@@ -890,8 +1124,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // objectWillChange fires before the new value is actually stored, so
         // defer the read by one runloop tick to pick up the settled value.
+        // Many changes arrive together (a scan publishes several values): one refresh for the lot.
         changeSubscription = sharedMonitor.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.refresh() }
+            guard let self, !self.refreshQueued else { return }
+            self.refreshQueued = true
+            DispatchQueue.main.async { self.refreshQueued = false; self.refresh() }
         }
 
         // Pulse the menu bar button whenever a new turn is detected.
@@ -901,6 +1138,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.pulseMenuBar() }
 
         registerToggleHotKey()
+
+        // Re-check the crowded menu bar whenever something that moves items changes.
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(menuBarMayHaveChanged),
+                                                          name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(menuBarMayHaveChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        if let window = item.button?.window {
+            NotificationCenter.default.addObserver(self, selector: #selector(statusItemMoved),
+                                                   name: NSWindow.didMoveNotification, object: window)
+            NotificationCenter.default.addObserver(self, selector: #selector(statusItemMoved),
+                                                   name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        }
     }
 
     /// Registers a system-wide ⌘E that toggles the popover, regardless of
@@ -915,10 +1164,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The C callback can't capture self, so pass it through userData.
         InstallEventHandler(
             GetApplicationEventTarget(),
-            { _, _, userData -> OSStatus in
+            { _, event, userData -> OSStatus in
                 guard let userData = userData else { return noErr }
                 let delegate = Unmanaged<AppDelegate>.fromOpaque(userData).takeUnretainedValue()
-                DispatchQueue.main.async { delegate.toggle() }
+                // One handler serves every hotkey; the id says which fired.
+                var hotKeyID = EventHotKeyID()
+                GetEventParameter(
+                    event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                    nil, MemoryLayout<EventHotKeyID>.size, nil, &hotKeyID
+                )
+                let id = hotKeyID.id
+                DispatchQueue.main.async {
+                    delegate.toggle()
+                }
                 return noErr
             },
             1, &eventSpec,
@@ -932,16 +1190,117 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
+
+    private var refreshQueued = false
+    /// What the button's title was last set to, so an unchanged title isn't set again.
+    private var lastTitleKey = ""
+
     private func refresh() {
-        guard let button = statusItem.button else { return }
-        let showIcon = sharedMonitor.settings.showPieIcon
-        button.image = showIcon ? renderPieIconImage(percent: sharedMonitor.estimatedPercent, trailingGap: 1) : nil
-        button.title = showIcon
-            ? menuBarSeparator(sharedMonitor.settings.separatorStyle) + sharedMonitor.menuBarText
-            : sharedMonitor.menuBarText
+        guard let button = statusItem.button, pulseTimer == nil else { return }   // the pulse refreshes when it ends
+        let settings = sharedMonitor.settings
+        let showIcon = settings.showPieIcon
+        var image: NSImage?
+        let title: NSAttributedString
+        if settings.menuBarLook != .classic {
+            let content = MenuBarContent.make(look: settings.menuBarLook, settings: settings,
+                                              percent: sharedMonitor.estimatedPercent,
+                                              resetsAt: sharedMonitor.syncState.sessionResetsAt, classicTitle: "",
+                                              menuBarText: sharedMonitor.menuBarText)
+            image = content.image(percent: sharedMonitor.estimatedPercent)
+            title = content.attributedTitle
+        } else {
+            image = !showIcon ? nil : settings.useRing
+                ? renderRingImage(percent: sharedMonitor.estimatedPercent)
+                : renderPieIconImage(percent: sharedMonitor.estimatedPercent, trailingGap: 1)
+            let text = showIcon
+                ? menuBarSeparator(settings.separatorStyle) + sharedMonitor.menuBarText
+                : sharedMonitor.menuBarText
+            title = NSAttributedString(string: text, attributes: [.font: button.font ?? NSFont.menuBarFont(ofSize: 0)])
+        }
+        // Crowded menu bar (the notch, or a front app with many menus): macOS hides
+        // any item that would overlap, silently. Shrink to just the pie, or the bare
+        // percentage, until the full title fits again.
+        if updateCrowded(fullTitleWidth: title.size().width) {
+            let short = image == nil ? "\(Int(sharedMonitor.estimatedPercent.rounded()))%" : ""
+            let key = "crowded|\(short)"
+            if key != lastTitleKey { lastTitleKey = key; button.title = short }
+        } else {
+            // Only touch the button when something changed: each set relays out the menu bar.
+            let key = "\(settings.menuBarLook.rawValue)|\(title.string)|\(title.hash)"
+            if key != lastTitleKey { lastTitleKey = key; button.attributedTitle = title }
+        }
+        if button.image !== image { button.image = image }   // icons are cached: same drawing, same object
+    }
+
+    // MARK: Staying visible in a crowded menu bar
+
+    /// True while the item is shrunk to fit.
+    private var crowded = false
+    /// When the item last went back to its full title; a hide straight after means
+    /// the guess was wrong, so it stays shrunk until the screen or front app changes.
+    private var expandedAt = Date.distantPast
+    private var holdCrowded = false
+
+    /// The gap the notch leaves in the menu bar, in screen coordinates.
+    private func notchGap(_ screen: NSScreen?) -> ClosedRange<CGFloat>? {
+        guard let s = screen, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea, r.minX > l.maxX
+        else { return nil }
+        return l.maxX...r.minX
+    }
+
+    /// Whether a status item at `frame` can't be seen: ordered out, off the
+    /// screen, or under the notch.
+    private func hiddenAt(_ frame: NSRect, window: NSWindow) -> Bool {
+        guard let screen = window.screen ?? NSScreen.main else { return !window.isVisible }
+        if frame.minX < screen.frame.minX || frame.maxX > screen.frame.maxX { return true }
+        if let gap = notchGap(screen), frame.minX < gap.upperBound, frame.maxX > gap.lowerBound { return true }
+        return false
+    }
+
+    /// Decides, from where the item sits now, whether it should be shrunk.
+    private func updateCrowded(fullTitleWidth: CGFloat) -> Bool {
+        guard let button = statusItem.button, let window = button.window else { return crowded }
+        if !window.isVisible {
+            // Ordered out (no room at all): shrink, unless the menu bar itself is hidden.
+            if NSMenu.menuBarVisible() { crowded = true }
+            return crowded
+        }
+        let frame = window.frame
+        if !crowded {
+            if hiddenAt(frame, window: window) {
+                crowded = true
+                if Date().timeIntervalSince(expandedAt) < 5 { holdCrowded = true }
+            }
+        } else if !holdCrowded {
+            // Items grow leftwards: would the full title still clear the notch?
+            var full = frame
+            full.origin.x -= fullTitleWidth + 4
+            full.size.width += fullTitleWidth + 4
+            if !hiddenAt(frame, window: window), !hiddenAt(full, window: window) {
+                crowded = false
+                expandedAt = Date()
+            }
+        }
+        return crowded
+    }
+
+    /// The item moved or was covered (often by its own resize): look again, but
+    /// keep a hold, or a wrong guess would flip between full and shrunk.
+    @objc private func statusItemMoved() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.refresh() }
+    }
+
+    /// The screen or the front app changed: look again from scratch.
+    @objc private func menuBarMayHaveChanged() {
+        holdCrowded = false
+        lastTitleKey = ""
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.refresh() }
     }
 
     private func pulseMenuBar() {
+        // A spin of the pie as a turn lands: only when the icon is the pie, never with Reduce Motion.
+        guard sharedMonitor.settings.menuIcon == .pie,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         pulseTimer?.invalidate()
         var elapsed = 0.0
         let interval = 1.0 / 24.0
@@ -975,13 +1334,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// Plain AppKit entry point. All real UI is driven by AppDelegate's
+/// NSStatusItem/NSPopover, so there is no SwiftUI `App`/`Scene`: the
+/// placeholder `Settings { EmptyView() }` scene one used to need shows up as
+/// an empty 900×450 "Usage Settings" window at every launch on current macOS.
 @main
-struct ClaudeUsageMonitorApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+enum UsageMain {
+    private static let delegate = AppDelegate()
 
-    var body: some Scene {
-        // All real UI is driven by AppDelegate's NSStatusItem/NSPopover —
-        // SwiftUI still requires at least one Scene to exist.
-        Settings { EmptyView() }
+    @MainActor
+    static func main() {
+        let app = NSApplication.shared
+        // `Usage --render <folder>` writes the ★★★★★ × PARADOX layouts as PNGs
+        // from the real views, with sample figures, and exits.
+        if let i = CommandLine.arguments.firstIndex(of: "--render"), CommandLine.arguments.count > i + 1 {
+            renderParadoxMockups(to: CommandLine.arguments[i + 1])
+            return
+        }
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        app.run()
     }
 }

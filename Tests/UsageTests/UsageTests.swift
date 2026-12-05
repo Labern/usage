@@ -419,3 +419,162 @@ final class TargetWindowXTests: XCTestCase {
         XCTAssertEqual(x, 0, accuracy: 0.5)
     }
 }
+
+// Lines as Claude Code 2.1.334 wrote them when the 5-hour limit was hit (2026-12-02).
+final class LimitEventTests: XCTestCase {
+    let wrapUp = #"{"type":"user","isMeta":true,"usageLimitNote":"wrap_up","timestamp":"2026-12-02T23:00:39.060Z","message":{"role":"user","content":"[Usage limit reached; …]"}}"#
+    let reached = #"{"type":"assistant","timestamp":"2026-12-02T23:03:15.583Z","apiError":"usage_limit_reached","error":"rate_limit","isApiErrorMessage":true,"quotaLimits":{"status":"rejected","resetsAt":1796254200,"rateLimitType":"five_hour","overageStatus":"rejected","upgradePaths":["upgrade_plan","overage"]},"message":{"model":"<synthetic>","role":"assistant"}}"#
+
+    func testWrapUp() {
+        let e = parseLimitEvent(fromLine: wrapUp)
+        XCTAssertEqual(e?.kind, .wrapUp)
+        XCTAssertEqual(e?.timestamp, parseUsageDate("2026-12-02T23:00:39.060Z"))
+    }
+
+    func testReached() {
+        let e = parseLimitEvent(fromLine: reached)
+        XCTAssertEqual(e?.kind, .reached)
+        XCTAssertEqual(e?.resetsAt, Date(timeIntervalSince1970: 1796254200))
+        XCTAssertEqual(e?.limitType, "five_hour")
+        XCTAssertEqual(limitTypeName(e?.limitType), "session")
+    }
+
+    func testRelease() {
+        let e = parseLimitEvent(fromLine: #"{"type":"user","isMeta":true,"usageLimitNote":"release","timestamp":"2026-12-02T23:03:15.211Z"}"#)
+        XCTAssertEqual(e?.kind, .release)
+    }
+
+    func testOrdinaryLineIsNotALimit() {
+        XCTAssertNil(parseLimitEvent(fromLine: #"{"type":"user","message":{"content":"the usage limit page"}}"#))
+    }
+
+}
+
+// MARK: - Limit resets and credits (shapes from the live claude.ai response, 2026-12-03)
+
+final class ResetsCreditsTests: XCTestCase {
+    private func json(_ s: String) -> [String: Any] {
+        try! JSONSerialization.jsonObject(with: Data(s.utf8)) as! [String: Any]
+    }
+    private let now = parseUsageDate("2026-12-03T09:00:00Z")!
+
+    func testThreeResets_oneFullTwoModel() {
+        let j = json("""
+        {"cedar_ember":{"grants":[
+          {"resets_left":1,"paused":false,"ends_at":"2026-12-10T22:00:00+00:00","clears":["five_hour","seven_day"],"gives_back_weekly":false},
+          {"resets_left":1,"paused":false,"ends_at":"2027-03-09T07:59:00+00:00","clears":["five_hour","seven_day_overage_included"],"gives_back_weekly":true},
+          {"resets_left":1,"paused":false,"ends_at":"2027-03-09T07:59:00+00:00","clears":["five_hour","seven_day_overage_included"],"gives_back_weekly":true}
+        ]}}
+        """)
+        let r = parseLimitResets(j, now: now)!
+        XCTAssertEqual(r.total, 3)
+        XCTAssertEqual(r.groups.map(\.kind), [.full, .model])
+        XCTAssertEqual(r.groups.map(\.count), [1, 2])
+        XCTAssertEqual(r.soonestExpiry, parseUsageDate("2026-12-10T22:00:00+00:00"))
+    }
+
+    func testUsedExpiredAndPausedResetsDontCount() {
+        let j = json("""
+        {"cedar_ember":{"grants":[
+          {"resets_left":0,"ends_at":"2027-01-01T00:00:00Z","clears":["seven_day"]},
+          {"resets_left":1,"ends_at":"2026-12-01T00:00:00Z","clears":["seven_day"]},
+          {"resets_left":1,"paused":true,"ends_at":"2027-01-01T00:00:00Z","clears":["seven_day"]}
+        ]}}
+        """)
+        XCTAssertEqual(parseLimitResets(j, now: now)?.total, 0)
+    }
+
+    func testNoResetsBlock_isNil() {
+        XCTAssertNil(parseLimitResets(json(#"{"five_hour":{}}"#), now: now))
+    }
+
+    func testCreditsOff() {
+        let c = parseUsageCredits(json("""
+        {"spend":{"enabled":false,"balance":null,"used":{"currency":"GBP","amount_minor":0,"exponent":2},
+                  "limit":{"currency":"GBP","amount_minor":0,"exponent":2}}}
+        """))!
+        XCTAssertEqual(c.summary, "Off")
+    }
+
+    func testCreditsRemainingOfCap() {
+        let c = parseUsageCredits(json("""
+        {"spend":{"enabled":true,"used":{"currency":"GBP","amount_minor":3850,"exponent":2},
+                  "limit":{"currency":"GBP","amount_minor":5000,"exponent":2}}}
+        """))!
+        XCTAssertEqual(c.remainingMinor, 1150)
+        XCTAssertEqual(c.summary, "£11.50/£50")
+    }
+}
+
+
+final class LineScanTests: XCTestCase {
+    func testForEachLineLeavesHalfWrittenLine() {
+        let data = Data("a\n\nbc\npartial".utf8)
+        var lines: [String] = []
+        let consumed = JSONL.forEachLine(in: data) { lines.append(String(decoding: $0, as: UTF8.self)) }
+        XCTAssertEqual(lines, ["a", "bc"])
+        XCTAssertEqual(consumed, 6)                     // "a\n\nbc\n": "partial" waits for its newline
+        var rest: [String] = []
+        XCTAssertEqual(JSONL.forEachLine(in: data, from: consumed) { rest.append(String(decoding: $0, as: UTF8.self)) }, 0)
+        XCTAssertTrue(rest.isEmpty)
+    }
+
+    func testBytesAndStringParseTheSame() {
+        let line = #"{"type":"assistant","timestamp":"2026-12-03T09:00:00.123Z","message":{"id":"m1","model":"claude-opus-5-5","usage":{"input_tokens":10,"output_tokens":20,"cache_read_input_tokens":30}}}"#
+        let a = parseTurnUsage(fromLine: line)
+        let b = JSONL.withBytes(line) { parseTurnUsage(fromBytes: $0) }
+        XCTAssertNotNil(a)
+        XCTAssertEqual(a?.id, b?.id)
+        XCTAssertEqual(a?.cacheRead, 30)
+        XCTAssertEqual(a?.timestamp, b?.timestamp)
+        XCTAssertNil(parseTurnUsage(fromLine: #"{"type":"user","message":{"content":"usage"}}"#))
+    }
+
+    func testContains() {
+        JSONL.withBytes("xx\"usage\"yy") { XCTAssertTrue(JSONL.contains($0, Array("\"usage\"".utf8))) }
+        JSONL.withBytes("") { XCTAssertFalse(JSONL.contains($0, Array("a".utf8))) }
+    }
+}
+
+
+final class FastDateTests: XCTestCase {
+    /// The hand-written parser must agree with Foundation's formatters to the microsecond.
+    func testMatchesFoundation() {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = ISO8601DateFormatter()
+        for s in ["2026-06-18T00:37:42.925Z", "2024-02-29T23:59:59.001Z", "1999-12-31T00:00:00.5Z"] {
+            XCTAssertEqual(parseUsageDate(s)!.timeIntervalSince1970, iso.date(from: s)!.timeIntervalSince1970, accuracy: 1e-6, s)
+        }
+        for s in ["2026-12-10T22:00:00+00:00", "2026-12-03T09:00:00Z", "2026-03-29T01:30:00+05:30", "2026-01-01T00:00:00-08:00"] {
+            XCTAssertEqual(parseUsageDate(s)!.timeIntervalSince1970, plain.date(from: s)!.timeIntervalSince1970, accuracy: 1e-6, s)
+        }
+        let micro = parseUsageDate("2026-06-18T03:39:59.404516+00:00")!
+        XCTAssertEqual(micro.timeIntervalSince1970, plain.date(from: "2026-06-18T03:39:59+00:00")!.timeIntervalSince1970 + 0.404516, accuracy: 1e-6)
+        XCTAssertNil(parseUsageDate("not a date"))
+        XCTAssertNil(parseUsageDate("2026-13-01T00:00:00Z"))
+    }
+}
+
+
+final class RecentBurnTests: XCTestCase {
+    func testPaceOfLastHalfHour() {
+        let now = Date()
+        // 6% used in the last 30 min (0.2% per minute), 40% used: 60% left -> 300 min.
+        let impacts = [(now.addingTimeInterval(-60), 3.0), (now.addingTimeInterval(-1200), 3.0),
+                       (now.addingTimeInterval(-7200), 50.0)]          // outside the window: ignored
+        let t = recentBurnEstimate(percent: 40, impacts: impacts, complete: true, now: now)!
+        XCTAssertEqual(t.timeIntervalSince(now), 300 * 60, accuracy: 1)
+    }
+    func testIdleIsNil() {
+        let now = Date()
+        XCTAssertNil(recentBurnEstimate(percent: 10, impacts: [(now.addingTimeInterval(-4000), 2)], complete: true, now: now))
+    }
+    func testFullListUsesOldestTurn() {
+        let now = Date()
+        // List full: 10 turns of 1% over the last 10 minutes -> 1% per minute, 50% left -> 50 min.
+        let impacts = (0..<10).map { (now.addingTimeInterval(-Double($0) * 60 - 60), 1.0) }
+        let t = recentBurnEstimate(percent: 50, impacts: impacts, complete: false, now: now)!
+        XCTAssertEqual(t.timeIntervalSince(now), 50 * 60, accuracy: 1)
+    }
+}
