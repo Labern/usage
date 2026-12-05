@@ -284,3 +284,6 @@ Measured before → after on 730 MB of transcripts (67 files):
 - The menu bar button is only set when its image or title actually changes, and refreshes from bursts of changes are merged into one. The turn "pulse" spin runs only when the icon is the pie, and is skipped under Reduce Motion. Before, it flashed a pie even with the Ring or Off chosen.
 - Still known: `memmem` is the remaining cold-start cost (~0.7 s); the Legacy popover's teal dot uses a SwiftUI `repeatForever` while the popover is open (Legacy look only).
 - Measure with `$TMPDIR/measure-usage.sh cold|warm` (kill, launch, 8 s of RSS + CPU time), then `top -l 6 -s 3 -pid <pid> -stats pid,cpu,mem`.
+
+## Ideas for later
+- **Tell me when to /compact** (Labern, 2026-12-05: "I keep running out and no one is telling me to /compact"). Usage already reads every transcript: it could see a conversation's context growing (input + cache tokens per turn) and say "This chat would save tokens with /compact" in the popover or as a notification, per session. Not built yet.

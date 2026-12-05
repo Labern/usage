@@ -22,6 +22,10 @@ extension UsageMonitor {
         case .release:
             return nil
         case .reached:
+            // claude.ai checked since the limit was hit and you're below 99%: you're back
+            // (a Reset Token was used, or the session reset early). Fresh data wins.
+            if let fetched = syncState.lastFetchAt, fetched > event.timestamp,
+               let percent = syncState.sessionPercent, percent < 99 { return nil }
             return (event.resetsAt ?? syncState.sessionResetsAt).map { $0 > now } == true ? event : nil
         case .wrapUp:
             // A wrap-up line carries no reset time, so the real usage decides:

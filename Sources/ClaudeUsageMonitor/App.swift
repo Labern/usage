@@ -559,6 +559,7 @@ final class UsageMonitor: ObservableObject {
             if let event = parseLimitEvent(fromBytes: line, sessionPath: sessionPath),
                limit == nil || event.timestamp >= limit!.timestamp { limit = event }
             if let turn = parseTurnUsage(fromBytes: line, sessionPath: sessionPath),
+               turn.model != "<synthetic>",                 // Claude Code's zero-token system lines, not turns
                !seenMessageIDs.contains(turn.id) {
                 seenMessageIDs.insert(turn.id)
                 turns.append(turn)
