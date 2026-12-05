@@ -572,7 +572,10 @@ struct ParadoxPopover: View {
 
     private var data: ParadoxPopoverData {
         let newest = monitor.recentTurns.first?.id
-        let burn = monitor.settings.showBurn
+        // Out of usage (100%, or Claude Code says so): no prediction. The estimate
+        // would return "now", a time that changes every second; the white bar says it.
+        let out = (monitor.syncState.sessionPercent ?? 0) >= 100 || monitor.activeLimit != nil
+        let burn = monitor.settings.showBurn && !out
             ? sessionRunOutEstimate(percent: monitor.syncState.sessionPercent,
                                     resetsAt: monitor.syncState.sessionResetsAt)
             : nil
@@ -729,6 +732,21 @@ func renderParadoxMockups(to folder: String) {
     out.percent = 100
     out.limit = LimitNoticeData(newSession: "23:30", refillIn: "48 min", wrapping: true)
     save(ParadoxPopoverContent(data: out, variant: .classicRight), as: "limit-notice", in: dir)
+    // Self-checks for app-target code the unit tests can't reach.
+    if AppSettings().activePreset != .classic { print("SELF-CHECK FAIL: default settings are not the Original preset") }
+    let twoLinks = ManualPage.parse("# M\n\nIntro\n\n[a](https://x.com) · [b](https://y.com)\n").blocks
+    if case .link = twoLinks.first { print("SELF-CHECK FAIL: two links on one line became one link button") }
+    let oneLink = ManualPage.parse("# M\n\nIntro\n\n[a](https://x.com)\n").blocks
+    if case .link = oneLink.first {} else { print("SELF-CHECK FAIL: a lone link is not a link button") }
+    print("self-checks done")
+    var live = ParadoxPopoverData.sample
+    live.percent = 93; live.newSession = "02:20"; live.sessionIn = "23 min"; live.burnAt = "02:17"
+    live.weekly = 64; live.top = 69; live.resets = nil; live.credits = nil
+    save(ParadoxPopoverContent(data: live, variant: .classicRight), as: "classic-live", in: dir)
+    save(ScaledToFit(scale: 1.3) { ParadoxPopoverContent(data: live, variant: .classicRight) }, as: "classic-live-130", in: dir)
+    save(ScaledToFit(scale: 0.85) { ParadoxPopoverContent(data: live, variant: .classicRight) }, as: "classic-live-85", in: dir)
+    live.burnAt = nil
+    save(ParadoxPopoverContent(data: live, variant: .classicRight), as: "classic-live-noburn", in: dir)
     var calm = ParadoxPopoverData.sample
     calm.burnAt = "21:40"
     save(ParadoxPopoverContent(data: calm, variant: .centredStack), as: "centred-burn-after-reset", in: dir)

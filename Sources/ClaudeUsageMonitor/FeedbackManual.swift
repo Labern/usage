@@ -270,7 +270,7 @@ struct ManualPage: View {
             guard !para.isEmpty else { return }
             let t = para.joined(separator: " "); para = []
             if blocks.isEmpty && intro.isEmpty { intro = t; return }
-            if let m = t.wholeMatch(of: #/\[(.+)\]\((https?://[^)\s]+)\)/#), let url = URL(string: String(m.2)) {
+            if let m = t.wholeMatch(of: #/\[([^\]]+)\]\((https?://[^)\s]+)\)/#), let url = URL(string: String(m.2)) {
                 blocks.append(.link(String(m.1), url))
             } else {
                 blocks.append(.text(t))

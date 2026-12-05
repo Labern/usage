@@ -488,7 +488,12 @@ final class UsageMonitor: ObservableObject {
             ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
         }.prefix(6)
         for url in newest {
-            guard let data = JSONL.mapped(url) else { continue }
+            guard let mapped = JSONL.mapped(url) else { continue }
+            // Only what was read last time (up to the saved offset): turns written while
+            // Usage was closed are left for tail() to count, not marked seen here.
+            let bound = Int(min(fileOffsets[url.path] ?? 0, UInt64(mapped.count)))
+            guard bound > 0 else { continue }
+            let data = mapped.prefix(bound)
             // The last 400 KB is plenty for ten recent turns. Skip the first, cut-off line.
             var start = max(0, data.count - 400_000)
             if start > 0, let nl = data[start...].firstIndex(of: 0x0A) { start = nl + 1 }

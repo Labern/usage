@@ -213,7 +213,7 @@ turn on. Ultra Minimalist no longer hides segments.
 
 | Preset | Icon | Pie colour | % | Next session | Separator |
 |---|---|---|---|---|---|
-| Original | Pie | Legacy | On | On | › |
+| Original | Pie | Solid | On | On | › |
 | Two Tone | Pie | Gradient | On | On | › |
 | Compact | Pie | Solid | On | On | ∙ |
 | Two Tone Alternate | Ring | – | On | On | › |

@@ -38,7 +38,7 @@ struct MenuBarPreset: Equatable {
 extension MenuBarLook {
     var preset: MenuBarPreset {
         switch self {
-        case .classic:        return MenuBarPreset(icon: .pie, pieColour: .legacy)        // the app as it first was
+        case .classic:        return MenuBarPreset(icon: .pie, pieColour: .modern)        // = the app's defaults
         case .classicTwoTone: return MenuBarPreset(icon: .pie, pieColour: .gradient)
         case .compact:        return MenuBarPreset(icon: .pie, pieColour: .modern, separator: .dot)
         case .twoTone:        return MenuBarPreset(icon: .ring)
