@@ -1139,6 +1139,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         registerToggleHotKey()
 
+        // Re-check the crowded menu bar whenever something that moves items changes.
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(menuBarMayHaveChanged),
+                                                          name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(menuBarMayHaveChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        if let window = item.button?.window {
+            NotificationCenter.default.addObserver(self, selector: #selector(statusItemMoved),
+                                                   name: NSWindow.didMoveNotification, object: window)
+            NotificationCenter.default.addObserver(self, selector: #selector(statusItemMoved),
+                                                   name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        }
     }
 
     /// Registers a system-wide ⌘E that toggles the popover, regardless of
@@ -1188,28 +1199,102 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let button = statusItem.button, pulseTimer == nil else { return }   // the pulse refreshes when it ends
         let settings = sharedMonitor.settings
         let showIcon = settings.showPieIcon
-        let image: NSImage?
+        var image: NSImage?
+        let title: NSAttributedString
         if settings.menuBarLook != .classic {
             let content = MenuBarContent.make(look: settings.menuBarLook, settings: settings,
                                               percent: sharedMonitor.estimatedPercent,
                                               resetsAt: sharedMonitor.syncState.sessionResetsAt, classicTitle: "",
                                               menuBarText: sharedMonitor.menuBarText)
             image = content.image(percent: sharedMonitor.estimatedPercent)
-            let title = content.attributedTitle
-            // Only touch the button when something changed: each set relays out the menu bar.
-            let key = "\(settings.menuBarLook.rawValue)|\(title.string)|\(title.hash)"
-            if key != lastTitleKey { lastTitleKey = key; button.attributedTitle = title }
+            title = content.attributedTitle
         } else {
             image = !showIcon ? nil : settings.useRing
                 ? renderRingImage(percent: sharedMonitor.estimatedPercent)
                 : renderPieIconImage(percent: sharedMonitor.estimatedPercent, trailingGap: 1)
-            let title = showIcon
+            let text = showIcon
                 ? menuBarSeparator(settings.separatorStyle) + sharedMonitor.menuBarText
                 : sharedMonitor.menuBarText
-            let key = "classic|\(title)"
-            if key != lastTitleKey { lastTitleKey = key; button.title = title }
+            title = NSAttributedString(string: text, attributes: [.font: button.font ?? NSFont.menuBarFont(ofSize: 0)])
+        }
+        // Crowded menu bar (the notch, or a front app with many menus): macOS hides
+        // any item that would overlap, silently. Shrink to just the pie, or the bare
+        // percentage, until the full title fits again.
+        if updateCrowded(fullTitleWidth: title.size().width) {
+            let short = image == nil ? "\(Int(sharedMonitor.estimatedPercent.rounded()))%" : ""
+            let key = "crowded|\(short)"
+            if key != lastTitleKey { lastTitleKey = key; button.title = short }
+        } else {
+            // Only touch the button when something changed: each set relays out the menu bar.
+            let key = "\(settings.menuBarLook.rawValue)|\(title.string)|\(title.hash)"
+            if key != lastTitleKey { lastTitleKey = key; button.attributedTitle = title }
         }
         if button.image !== image { button.image = image }   // icons are cached: same drawing, same object
+    }
+
+    // MARK: Staying visible in a crowded menu bar
+
+    /// True while the item is shrunk to fit.
+    private var crowded = false
+    /// When the item last went back to its full title; a hide straight after means
+    /// the guess was wrong, so it stays shrunk until the screen or front app changes.
+    private var expandedAt = Date.distantPast
+    private var holdCrowded = false
+
+    /// The gap the notch leaves in the menu bar, in screen coordinates.
+    private func notchGap(_ screen: NSScreen?) -> ClosedRange<CGFloat>? {
+        guard let s = screen, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea, r.minX > l.maxX
+        else { return nil }
+        return l.maxX...r.minX
+    }
+
+    /// Whether a status item at `frame` can't be seen: ordered out, off the
+    /// screen, or under the notch.
+    private func hiddenAt(_ frame: NSRect, window: NSWindow) -> Bool {
+        guard let screen = window.screen ?? NSScreen.main else { return !window.isVisible }
+        if frame.minX < screen.frame.minX || frame.maxX > screen.frame.maxX { return true }
+        if let gap = notchGap(screen), frame.minX < gap.upperBound, frame.maxX > gap.lowerBound { return true }
+        return false
+    }
+
+    /// Decides, from where the item sits now, whether it should be shrunk.
+    private func updateCrowded(fullTitleWidth: CGFloat) -> Bool {
+        guard let button = statusItem.button, let window = button.window else { return crowded }
+        if !window.isVisible {
+            // Ordered out (no room at all): shrink, unless the menu bar itself is hidden.
+            if NSMenu.menuBarVisible() { crowded = true }
+            return crowded
+        }
+        let frame = window.frame
+        if !crowded {
+            if hiddenAt(frame, window: window) {
+                crowded = true
+                if Date().timeIntervalSince(expandedAt) < 5 { holdCrowded = true }
+            }
+        } else if !holdCrowded {
+            // Items grow leftwards: would the full title still clear the notch?
+            var full = frame
+            full.origin.x -= fullTitleWidth + 4
+            full.size.width += fullTitleWidth + 4
+            if !hiddenAt(frame, window: window), !hiddenAt(full, window: window) {
+                crowded = false
+                expandedAt = Date()
+            }
+        }
+        return crowded
+    }
+
+    /// The item moved or was covered (often by its own resize): look again, but
+    /// keep a hold, or a wrong guess would flip between full and shrunk.
+    @objc private func statusItemMoved() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.refresh() }
+    }
+
+    /// The screen or the front app changed: look again from scratch.
+    @objc private func menuBarMayHaveChanged() {
+        holdCrowded = false
+        lastTitleKey = ""
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.refresh() }
     }
 
     private func pulseMenuBar() {
