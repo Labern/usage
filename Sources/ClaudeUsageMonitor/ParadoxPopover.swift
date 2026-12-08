@@ -588,8 +588,10 @@ struct ParadoxPopover: View {
         // would return "now", a time that changes every second; the white bar says it.
         let out = (monitor.syncState.sessionPercent ?? 0) >= 100 || monitor.activeLimit != nil
         let burn = monitor.settings.showBurn && !out
+            // At this session's pace, always a time: hidden when it fell after the
+            // reset, which read as broken (Labern, 2026-12-08: "burn broken again").
             ? sessionRunOutEstimate(percent: monitor.syncState.sessionPercent,
-                                    resetsAt: monitor.syncState.sessionResetsAt)
+                                    resetsAt: monitor.syncState.sessionResetsAt, capAtReset: false)
             : nil
         return ParadoxPopoverData(
             percent: monitor.estimatedPercent,
@@ -611,7 +613,7 @@ struct ParadoxPopover: View {
                 ? (monitor.syncState.lastFetchFailed ? "Reconnect" : nil)
                 : "Connect Claude account",
             limit: monitor.limitNotice,
-            burnAt: burn?.formatted(date: .omitted, time: .shortened),
+            burnAt: burn.map(burnTimeText),
             burnIn: burn.map(durationUntil),
             resets: monitor.settings.showResets ? monitor.limitResets.flatMap { $0.total > 0 ? $0.total : nil } : nil,
             resetsDetail: monitor.limitResets.map { resetsDescription($0, topModel: monitor.syncState.topModelName) },
@@ -865,4 +867,11 @@ func resetsDescription(_ r: LimitResets, topModel: String?) -> String {
         let until = g.endsAt.map { ", until " + $0.formatted(.dateTime.day().month(.abbreviated)) } ?? ""
         return "\(g.count) \(what)\(g.count == 1 ? "" : "s")\(until)"
     }.joined(separator: " · ")
+}
+
+/// "21:40" today; "Wed 11:50" on another day, so a time past midnight can't read as tonight.
+func burnTimeText(_ date: Date) -> String {
+    let time = date.formatted(date: .omitted, time: .shortened)
+    if Calendar.current.isDateInToday(date) { return time }
+    return date.formatted(.dateTime.weekday(.abbreviated)) + " " + time
 }
