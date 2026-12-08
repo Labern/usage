@@ -327,6 +327,7 @@ final class UsageMonitor: ObservableObject {
                 self.isFetching = false
                 switch result {
                 case .failure(let error):
+                    FetchLog.append(["ok": false, "error": error.localizedDescription])
                     self.syncState.lastFetchFailed = true
                     saveSyncState(self.syncState)
                     self.statusMessage = "Auto-sync failed: \(error.localizedDescription)"
@@ -364,6 +365,9 @@ final class UsageMonitor: ObservableObject {
             newWeeklyPercent = (sevenDay["utilization"] as? NSNumber)?.doubleValue
             if let s = sevenDay["resets_at"] as? String { newWeeklyResets = UsageAPI.parseDate(s) }
         }
+        FetchLog.append(["ok": true,
+                         "session": five?["utilization"] ?? NSNull(), "precise": five?["utilization_precise"] ?? NSNull(),
+                         "resets": five?["resets_at"] ?? NSNull(), "weekly": seven?["utilization"] ?? NSNull()])
         limitResets = parseLimitResets(json)
         credits = parseUsageCredits(json)
         if json["cedar_ember"] == nil { Sentinel.report("usage-api-resets", detail: "no cedar_ember block: limit resets can't be shown") }
@@ -1358,5 +1362,39 @@ enum UsageMain {
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
         app.run()
+    }
+}
+
+/// Every fetch, one line each, so "it showed 0 while I was burning tokens" can be
+/// checked afterwards: when Usage asked, and what claude.ai answered. Figures
+/// only (no account details, nothing of what you wrote), on this Mac, 0600,
+/// last ~2,000 fetches (about a day and a half at one a minute).
+enum FetchLog {
+    static let url = stateFileURL.deletingLastPathComponent().appendingPathComponent("fetch-log.jsonl")
+    private static var appendsSinceTrim = 0
+
+    static func append(_ fields: [String: Any]) {
+        var entry = fields
+        entry["at"] = ISO8601DateFormatter().string(from: Date())
+        guard JSONSerialization.isValidJSONObject(entry),
+              var line = try? JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys]) else { return }
+        line.append(0x0A)
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: url.path) {
+            fm.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
+        }
+        guard let handle = try? FileHandle(forWritingTo: url) else { return }
+        handle.seekToEndOfFile(); handle.write(line); try? handle.close()
+        appendsSinceTrim += 1
+        if appendsSinceTrim >= 200 { appendsSinceTrim = 0; trim() }
+    }
+
+    private static func trim() {
+        guard let data = try? Data(contentsOf: url) else { return }
+        let lines = data.split(separator: 0x0A)
+        guard lines.count > 2000 else { return }
+        let kept = Data(lines.suffix(2000).joined(separator: [0x0A])) + [0x0A]
+        try? kept.write(to: url, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 }
