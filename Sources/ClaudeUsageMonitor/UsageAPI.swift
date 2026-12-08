@@ -72,7 +72,7 @@ enum UsageAPI {
         let orgId = orgCookie.value
         let cookieHeader = jar.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
 
-        guard let url = URL(string: "https://claude.ai/api/organizations/\(orgId)/usage") else {
+        guard let url = URL(string: "https://claude.ai/api/organizations/\(orgId)/usage?cedar_ember=1") else {   // cedar_ember=1: include limit resets (what claude.ai/settings/usage asks for)
             completion(.failure(NSError(domain: "UsageAPI", code: 3, userInfo: [NSLocalizedDescriptionKey: "Bad URL"])))
             return
         }

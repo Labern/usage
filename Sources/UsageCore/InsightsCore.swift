@@ -65,7 +65,9 @@ public func humanizeProjectLabel(fromDirectoryName name: String) -> String {
 /// of % consumed per second since the 5-hour session window started,
 /// then estimates when that rate would hit 100%. Returns nil once you're
 /// on track to make it to the reset without running out.
-public func sessionRunOutEstimate(percent: Double?, resetsAt: Date?) -> Date? {
+/// `capAtReset`: nil when the projection lands after the session resets (you won't
+/// run out this session). Pass false to get the projected time regardless.
+public func sessionRunOutEstimate(percent: Double?, resetsAt: Date?, capAtReset: Bool = true) -> Date? {
     guard let percent = percent, percent > 0, let resetsAt = resetsAt else { return nil }
     let sessionLength: TimeInterval = 5 * 3600
     let sessionStart = resetsAt.addingTimeInterval(-sessionLength)
@@ -76,8 +78,25 @@ public func sessionRunOutEstimate(percent: Double?, resetsAt: Date?) -> Date? {
     let ratePerSecond = percent / elapsed
     guard ratePerSecond > 0 else { return nil }
     let projected = Date().addingTimeInterval(remaining / ratePerSecond)
-    guard projected < resetsAt else { return nil }
+    guard !capAtReset || projected < resetsAt else { return nil }
     return projected
+}
+
+/// When this session runs out at the pace of the last `window` seconds:
+/// `impacts` are recent turns (time, % of the session each used), newest
+/// first. If the list is full (`complete == false`, older turns cut off), the
+/// window starts at the oldest turn given, so the rate isn't understated.
+/// nil when there was no use in the window.
+public func recentBurnEstimate(percent: Double?, impacts: [(Date, Double)], complete: Bool,
+                               window: TimeInterval = 30 * 60, now: Date = Date()) -> Date? {
+    guard let percent, percent < 100 else { return percent.map { _ in now } }
+    let inWindow = impacts.filter { now.timeIntervalSince($0.0) <= window && $0.1 > 0 }
+    guard !inWindow.isEmpty else { return nil }
+    var span = window
+    if !complete, let oldest = inWindow.map(\.0).min() { span = max(5 * 60, now.timeIntervalSince(oldest)) }
+    let rate = inWindow.reduce(0) { $0 + $1.1 } / span          // % per second
+    guard rate > 0 else { return nil }
+    return now.addingTimeInterval((100 - percent) / rate)
 }
 
 public func generateInsights(
