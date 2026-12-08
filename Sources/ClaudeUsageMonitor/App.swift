@@ -174,7 +174,11 @@ final class UsageMonitor: ObservableObject {
 
     /// The headline number — the real "five_hour" (session) utilization
     /// percent from claude.ai, not an estimate.
-    var estimatedPercent: Double { syncState.sessionPercent ?? 0 }
+    /// The session's figure; 0 once its window has ended, without waiting for the next fetch.
+    var estimatedPercent: Double {
+        if let resets = syncState.sessionResetsAt, resets <= Date() { return 0 }
+        return syncState.sessionPercent ?? 0
+    }
 
     var isConnected: Bool { syncState.hasConnectedOnce }
 

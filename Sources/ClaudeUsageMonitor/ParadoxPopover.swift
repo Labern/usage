@@ -111,6 +111,9 @@ struct ParadoxPopoverData {
     var resetsDetail: String? = nil
     /// Developer mode: usage credits remaining, "£11.50/£50" or "Off".
     var credits: String? = nil
+    /// No session running: the last one ended and claude.ai starts the next
+    /// with your next message. The 0% is real, so say why it's 0.
+    var noSession = false
 
     static let sample = ParadoxPopoverData(
         percent: 91,
@@ -284,7 +287,11 @@ struct ParadoxPopoverContent: View {
                 GaugeView(percent: data.percent)
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 0) {
-                    if let time = data.newSession {
+                    if data.noSession {
+                        Text("No session running").font(Brand.sans(13)).foregroundStyle(Brand.muted)
+                        Text("Starts with your next message").font(Brand.sans(13)).foregroundStyle(Brand.ink)
+                            .fixedSize().padding(.top, 5)
+                    } else if let time = data.newSession {
                         Text("New session").font(Brand.sans(13)).foregroundStyle(Brand.muted)
                         Text(time).font(Brand.sans(22)).monospacedDigit().foregroundStyle(Brand.ink)
                             .padding(.top, 5)
@@ -436,7 +443,12 @@ struct ParadoxPopoverContent: View {
 
     @ViewBuilder
     private func sessionBlock(alignment: HorizontalAlignment) -> some View {
-        if let time = data.newSession {
+        if data.noSession {
+            VStack(alignment: alignment, spacing: 5) {
+                Text("No session running").font(Brand.sans(13)).foregroundStyle(Brand.muted)
+                Text("Starts with your next message").font(Brand.sans(13)).foregroundStyle(Brand.ink)
+            }
+        } else if let time = data.newSession {
             VStack(alignment: alignment, spacing: 5) {
                 Text("New session").font(Brand.sans(13)).foregroundStyle(Brand.muted)
                 Text(time).font(Brand.sans(22)).monospacedDigit().foregroundStyle(Brand.ink)
@@ -603,7 +615,9 @@ struct ParadoxPopover: View {
             burnIn: burn.map(durationUntil),
             resets: monitor.settings.showResets ? monitor.limitResets.flatMap { $0.total > 0 ? $0.total : nil } : nil,
             resetsDetail: monitor.limitResets.map { resetsDescription($0, topModel: monitor.syncState.topModelName) },
-            credits: monitor.settings.showCredits ? monitor.credits?.summary : nil
+            credits: monitor.settings.showCredits ? monitor.credits?.summary : nil,
+            noSession: monitor.isConnected && !monitor.syncState.lastFetchFailed && !out
+                && (monitor.syncState.sessionResetsAt.map { $0 <= monitor.now } ?? true)
         )
     }
 
@@ -747,6 +761,11 @@ func renderParadoxMockups(to folder: String) {
     save(ScaledToFit(scale: 0.85) { ParadoxPopoverContent(data: live, variant: .classicRight) }, as: "classic-live-85", in: dir)
     live.burnAt = nil
     save(ParadoxPopoverContent(data: live, variant: .classicRight), as: "classic-live-noburn", in: dir)
+    var idle = ParadoxPopoverData.sample
+    idle.percent = 0; idle.newSession = nil; idle.sessionIn = nil; idle.burnAt = nil; idle.noSession = true
+    idle.weekly = 7; idle.top = 8; idle.resets = nil; idle.credits = nil
+    save(ParadoxPopoverContent(data: idle, variant: .classicRight), as: "no-session-classic", in: dir)
+    save(ParadoxPopoverContent(data: idle, variant: .centredStack), as: "no-session-centred", in: dir)
     var calm = ParadoxPopoverData.sample
     calm.burnAt = "21:40"
     save(ParadoxPopoverContent(data: calm, variant: .centredStack), as: "centred-burn-after-reset", in: dir)
