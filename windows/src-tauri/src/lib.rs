@@ -75,8 +75,10 @@ fn refresh_now(app: AppHandle) {
     monitor::refresh_now(app);
 }
 
+/// Async: on Windows a window built inside a synchronous command never gets
+/// its web view going.
 #[tauri::command]
-fn open_window(app: AppHandle, kind: String) {
+async fn open_window(app: AppHandle, kind: String) {
     match kind.as_str() {
         "connect" => {
             let _ = windows::open_connect(&app);
@@ -125,6 +127,16 @@ fn strip_size(app: AppHandle, width: f64, height: f64) {
 #[tauri::command]
 fn strip_click(app: AppHandle) {
     windows::toggle_popover_from(&app, windows::Anchor::Strip);
+}
+
+/// Script errors from the pages, kept in js-errors.log beside the settings.
+#[tauri::command]
+fn js_error(page: String, message: String) {
+    use std::io::Write;
+    eprintln!("[{page}] {message}");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(store::data_dir().join("js-errors.log")) {
+        let _ = writeln!(f, "{} [{page}] {message}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
+    }
 }
 
 #[tauri::command]
@@ -282,6 +294,7 @@ pub fn run() {
             strip_size,
             strip_click,
             manual_text,
+            js_error,
             send_feedback,
             get_insights,
             rescan_insights,

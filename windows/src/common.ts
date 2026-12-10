@@ -63,6 +63,11 @@ export interface Snapshot {
   use24h: boolean;
 }
 
+// A page that fails says so in the app's log rather than showing nothing.
+const report = (what: string) => invoke("js_error", { page: location.pathname, message: what }).catch(() => {});
+window.addEventListener("error", (e) => report(`${e.message} @ ${e.filename}:${e.lineno}:${e.colno}`));
+window.addEventListener("unhandledrejection", (e) => report(`rejection: ${e.reason instanceof Error ? e.reason.stack : JSON.stringify(e.reason)}`));
+
 export const getState = () => invoke<Snapshot>("get_state");
 
 /** Calls `render` now and on every change the app broadcasts. */

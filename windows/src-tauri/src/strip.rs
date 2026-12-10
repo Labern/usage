@@ -64,6 +64,20 @@ fn on_screen(bar: &RECT) -> bool {
     if w >= h { seen_h * 4 >= h * 3 } else { seen_w * 4 >= w * 3 }
 }
 
+/// Where the top of a bottom taskbar is when it's showing (physical px, with
+/// its left and right), even while an auto-hiding one is away: the popover
+/// opens above it, so the taskbar sliding back never covers it.
+pub fn bottom_taskbar_top() -> Option<(f64, f64, f64)> {
+    let (bar, _) = taskbar()?;
+    let (w, h) = (bar.right - bar.left, bar.bottom - bar.top);
+    let sh = unsafe { GetSystemMetrics(SM_CYSCREEN) };
+    if w < h || bar.top < sh / 2 {
+        return None;
+    }
+    let top = if on_screen(&bar) { bar.top } else { sh - h };
+    Some((top as f64, bar.left as f64, bar.right as f64))
+}
+
 /// Full-screen video, a game or a presentation: the menu bar text gets out of the way.
 fn should_hide() -> bool {
     unsafe {

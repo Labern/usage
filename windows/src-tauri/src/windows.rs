@@ -137,6 +137,13 @@ pub fn place_popover(app: &AppHandle) {
     let wa = monitor.work_area();
     let (wx, wy, ww, wh) = (wa.position.x as f64, wa.position.y as f64, wa.size.width as f64, wa.size.height as f64);
 
+    // An auto-hiding taskbar leaves the work area the whole screen: stop above
+    // where the taskbar shows, as the Mac popover hangs below the menu bar.
+    let bottom = match crate::strip::bottom_taskbar_top() {
+        Some((top, left, right)) if left < wx + ww && right > wx && top > wy => top.min(wy + wh),
+        _ => wy + wh,
+    };
+    let wh = bottom - wy;
     let content = *CONTENT_HEIGHT.lock();
     let max_content = wh / scale - MARGIN - ARROW;
     let content = content.min(max_content);
@@ -288,6 +295,8 @@ pub fn open_aux(app: &AppHandle, kind: &str) {
         .theme(Some(Theme::Dark))
         .background_color(if black { BLACK } else { BG })
         .decorations(!black)
+        // A menu bar app: no Dock icon on the Mac, so no taskbar button here.
+        .skip_taskbar(black)
         .shadow(true)
         .center()
         .visible(false);
@@ -296,6 +305,9 @@ pub fn open_aux(app: &AppHandle, kind: &str) {
     }
     let built = builder.build();
     let Ok(win) = built else { return };
+    if std::env::var_os("USAGE_DEVTOOLS").is_some() {
+        win.open_devtools();
+    }
     let handle = app.clone();
     let label = kind.to_string();
     win.on_window_event(move |e| match e {
@@ -321,9 +333,23 @@ pub fn window_ready(app: &AppHandle, label: &str, content_height: Option<f64>) {
     if let Some(anchor) = anchor {
         let gap = if matches!(label, "feedback" | "manual") { 16.0 } else { 14.0 };
         position_beside(app, &win, anchor, gap);
+        // Moved: fit again to the room below its new top.
+        if let Some(h) = content_height {
+            fit_height(app, &win, h);
+        }
     }
     let _ = win.show();
     let _ = win.set_focus();
+}
+
+/// The bottom of the work area (physical px), or the top of an auto-hiding
+/// taskbar on it: windows stop above where the taskbar shows.
+fn usable_bottom(wa: &tauri::PhysicalRect<i32, u32>) -> f64 {
+    let bottom = (wa.position.y + wa.size.height as i32) as f64;
+    match crate::strip::bottom_taskbar_top() {
+        Some((top, left, right)) if left < (wa.position.x + wa.size.width as i32) as f64 && right > wa.position.x as f64 => bottom.min(top),
+        _ => bottom,
+    }
 }
 
 /// The window follows the page's height, keeping its top edge where it is,
@@ -333,8 +359,7 @@ pub fn fit_height(app: &AppHandle, win: &tauri::WebviewWindow, wanted: f64) {
     let scale = win.scale_factor().unwrap_or(1.0);
     let mut h = wanted.ceil();
     if let Some(m) = app.monitor_from_point(pos.x as f64 + 1.0, pos.y as f64 + 1.0).ok().flatten() {
-        let wa = m.work_area();
-        let room = ((wa.position.y + wa.size.height as i32 - pos.y) as f64 / scale - 8.0).max(200.0);
+        let room = ((usable_bottom(m.work_area()) - pos.y as f64) / scale - 8.0).max(200.0);
         h = h.min(room);
     }
     if (size.height as f64 / scale - h).abs() > 0.5 {
@@ -353,7 +378,7 @@ fn position_beside(app: &AppHandle, win: &tauri::WebviewWindow, anchor: Rect, ga
     let wa = monitor.work_area();
     // targetWindowX works in points; convert physical → logical and back.
     let l = |v: f64| v / scale;
-    let screen = Rect { x: l(wa.position.x as f64), y: l(wa.position.y as f64), width: l(wa.size.width as f64), height: l(wa.size.height as f64) };
+    let screen = Rect { x: l(wa.position.x as f64), y: l(wa.position.y as f64), width: l(wa.size.width as f64), height: l(usable_bottom(wa) - wa.position.y as f64) };
     let a = Rect { x: l(anchor.x), y: l(anchor.y), width: l(anchor.width), height: l(anchor.height) };
     let (ow, oh) = (l(outer.width as f64), l(outer.height as f64));
     let x = if (gap - 14.0).abs() < 0.01 {

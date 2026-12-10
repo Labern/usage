@@ -1,9 +1,10 @@
 // Send feedback (FeedbackCard): written in the app and sent from it.
 
 import { invoke } from "@tauri-apps/api/core";
-import { appWindow, esc, icons } from "./common";
+import { appWindow, esc, escCloses, icons } from "./common";
 
 appWindow();
+escCloses();
 const card = document.getElementById("card")!;
 type State = "writing" | "sending" | "sent" | "emailed";
 let state: State = "writing";

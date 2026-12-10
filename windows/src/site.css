@@ -11,6 +11,9 @@
   --site-muted: #8e8e8e;
 }
 html, body { background: var(--paper); color: var(--ink); height: 100%; }
+/* The Mac's scrollers stay out of sight until you scroll. */
+html { scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }
 
 .x {
   width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;

@@ -44,8 +44,9 @@ html, body { background: transparent; overflow: hidden; }
 
 /* The wheel. */
 .gauge { position: relative; width: 136px; height: 136px; flex: none; }
-.gauge canvas { position: absolute; left: -7px; top: -7px; width: 150px; height: 150px; }
+.gauge canvas { position: absolute; left: -41px; top: -41px; width: 218px; height: 218px; pointer-events: none; }
 .gauge-label {
+  text-shadow: 0 0 16px var(--glow, transparent);
   position: absolute; inset: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
 }

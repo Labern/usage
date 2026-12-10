@@ -7,8 +7,10 @@
 const STOPS = ["#5EEAD4", "#A78BFA", "#F472B6"];
 const SIZE = 136;
 const LINE = 14;
-/// SwiftUI strokes a Circle on its edge: half the line falls outside the frame.
-const PAD = LINE / 2;
+/// Room around the ring: half the line falls outside the frame, and the glow
+/// (SwiftUI .shadow radius 16) reaches further still.
+const PAD = LINE / 2 + 34;
+const GLOW = 16;
 
 function glow(percent: number): string {
   if (percent < 50) return "rgba(94, 234, 212, 0.5)";
@@ -26,6 +28,7 @@ export class Gauge {
   private raf = 0;
   private last = 0;
   private scale = 1;
+  private glowColour = "transparent";
 
   constructor() {
     this.el = document.createElement("div");
@@ -38,7 +41,9 @@ export class Gauge {
   /** `scale`: the Size setting, so the ring stays sharp when zoomed. */
   set(percent: number, scale = 1, animate = true) {
     this.number.textContent = `${Math.round(percent)}%`;
-    this.el.style.filter = `drop-shadow(0 0 16px ${glow(percent)})`;
+    this.glowColour = glow(percent);
+    // The number glows too: SwiftUI shadows the whole gauge.
+    this.el.style.setProperty("--glow", this.glowColour);
     const rescaled = scale !== this.scale;
     this.scale = scale;
     this.target = percent;
@@ -88,6 +93,8 @@ export class Gauge {
     ctx.clearRect(0, 0, box, box);
     const c = box / 2, r = SIZE / 2;
     ctx.lineWidth = LINE;
+    ctx.shadowColor = this.glowColour;
+    ctx.shadowBlur = GLOW * dpr;
     ctx.strokeStyle = "rgba(255,255,255,0.08)";
     ctx.beginPath();
     ctx.arc(c, c, r, 0, Math.PI * 2);

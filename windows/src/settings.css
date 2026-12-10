@@ -3,7 +3,8 @@
 /* ParadoxSettingsView (SettingsRedesign.swift): black, Graphik, one grey,
    hairlines. Every row is a label on the left and its control on the right. */
 html, body { background: var(--ground); color: var(--ink); overflow-x: hidden; scrollbar-width: none; }
-body::-webkit-scrollbar { display: none; }
+body::-webkit-scrollbar, html::-webkit-scrollbar { display: none; }
+html { scrollbar-width: none; }
 
 #page { width: 420px; padding: 22px 28px 30px; line-height: 1.2; }
 
