@@ -1,0 +1,85 @@
+/* ★★★★★ × PARADOX tokens (ParadoxPopover.swift `Brand`): pure black ground,
+   white ink, one grey, one hairline; Graphik for everything that isn't the
+   gauge, Canela for titles. Both faces are used when installed; otherwise
+   Inter (close to the Mac's system fallback) and a system serif. */
+
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource/jetbrains-mono/700.css";
+
+:root {
+  --ground: #000;
+  --ink: #fff;
+  --muted: #a6a6a6;          /* white 0.65 */
+  --hairline: #2a2a2a;       /* white 0.165 */
+  --hairline-ink: #666;      /* white 0.40 */
+  --sans: "Graphik", "Graphik Web", "Inter Variable", "Inter", system-ui, sans-serif;
+  --serif: "Canela", "Canela Web", "New York", Georgia, "Times New Roman", serif;
+  --mono: "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  user-select: none;
+  cursor: default;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: default;
+}
+
+.tnum { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.ink { color: var(--ink); }
+
+/* Grey at rest, white under the pointer (HoverInk / QuietLink). */
+.hover-ink {
+  color: var(--muted);
+  transition: color 0.22s ease-out;
+  min-width: 22px;
+  min-height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.hover-ink:hover { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .hover-ink { transition-duration: 0.12s; } }
+
+/* The one-line mark, from the brand kit's outlines, tinted white. The TM is
+   the letters "TM" in Canela at one fifth of PARADOX's size. */
+.mark {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  background: var(--ink);
+  -webkit-mask: url("/paradox-horizontal.svg") no-repeat center / 100% 100%;
+  mask: url("/paradox-horizontal.svg") no-repeat center / 100% 100%;
+}
+.mark-wrap { position: relative; display: inline-block; line-height: 0; }
+.mark-tm {
+  position: absolute;
+  top: 0;
+  font-family: var(--serif);
+  color: var(--ink);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Every ★★★★★ × PARADOX™ is a link: a pointing hand and a slight dim. */
+.mark-link { cursor: pointer; transition: opacity 0.15s ease-out; }
+.mark-link:hover { opacity: 0.7; }
+
+.rule { height: 1px; background: var(--hairline); }

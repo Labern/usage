@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Usage</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    font-family: -apple-system, 'SF Mono', monospace;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #0f0c29);
+    background-size: 200% 200%;
+    animation: drift 16s ease infinite;
+    color: white;
+  }
+  @keyframes drift { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+  .card {
+    width: min(440px, 90vw); padding: 36px; border-radius: 26px;
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+    backdrop-filter: blur(10px);
+  }
+  h1 { font-size: 18px; font-weight: 800; margin: 0 0 26px; display: flex; justify-content: space-between; align-items: center; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #5eead4; animation: pulse 1.4s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .gaugeWrap { position: relative; width: 210px; height: 210px; margin: 0 auto 26px; }
+  svg { transform: rotate(-90deg); }
+  #arc { transition: stroke-dashoffset 0.6s ease, stroke 0.6s ease; }
+  .pct { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .pct .num { font-size: 46px; font-weight: 800; font-family: monospace; }
+  .pct .label { font-size: 13px; opacity: .5; letter-spacing: .06em; margin-top: 3px; }
+  .row { display: flex; justify-content: space-between; font-size: 14px; opacity: .7; margin-top: 11px; }
+  .impact { font-weight: 700; font-family: monospace; color: #5eead4; }
+  .insight {
+    margin-top: 22px; padding: 14px; border-radius: 12px;
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(167,139,250,0.35);
+    font-size: 13px; line-height: 1.45; display: none;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Claude Usage <span class="dot"></span></h1>
+  <div class="gaugeWrap">
+    <svg width="210" height="210">
+      <circle cx="105" cy="105" r="91" stroke="rgba(255,255,255,0.08)" stroke-width="15" fill="none"/>
+      <circle id="arc" cx="105" cy="105" r="91" stroke="#5eead4" stroke-width="15" fill="none"
+        stroke-linecap="round" stroke-dasharray="572" stroke-dashoffset="572"/>
+    </svg>
+    <div class="pct"><div class="num" id="pct">--%</div><div class="label">USED</div></div>
+  </div>
+  <div class="row"><span id="lastTurn">no turns yet</span><span class="impact" id="impact"></span></div>
+  <div class="row"><span id="synced">not synced</span><span id="turns"></span></div>
+  <div class="insight" id="insight"></div>
+</div>
+<script>
+const circumference = 2 * Math.PI * 91;
+function colorFor(p) {
+  if (p < 50) return '#5eead4';
+  if (p < 80) return '#fac158';
+  return '#f55a66';
+}
+async function poll() {
+  try {
+    const r = await fetch('/api/status', { cache: 'no-store' });
+    const d = await r.json();
+    const p = Math.max(0, Math.min(100, d.percent || 0));
+    document.getElementById('pct').textContent = Math.round(p) + '%';
+    const arc = document.getElementById('arc');
+    arc.setAttribute('stroke-dashoffset', circumference * (1 - p / 100));
+    arc.setAttribute('stroke', colorFor(p));
+    document.getElementById('lastTurn').textContent = d.lastTurnModel || 'no turns yet';
+    document.getElementById('impact').textContent = (d.lastTurnImpact != null) ? ('+' + d.lastTurnImpact.toFixed(2) + '%') : '';
+    document.getElementById('synced').textContent = d.lastScrapeRelative ? ('synced ' + d.lastScrapeRelative) : 'not synced';
+    document.getElementById('turns').textContent = (d.turnCount || 0) + ' turns';
+    const insightEl = document.getElementById('insight');
+    if (d.topInsight) {
+      insightEl.style.display = 'block';
+      insightEl.textContent = d.topInsight;
+    } else {
+      insightEl.style.display = 'none';
+    }
+  } catch (e) {}
+}
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>

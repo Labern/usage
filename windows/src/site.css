@@ -1,0 +1,81 @@
+@import "./brand.css";
+
+/* Feedback and the Manual, ported from Focus (FeedbackManual.swift `Site`),
+   dark look: Usage is always black. Sizes are the Mac's × 0.99, rounded. */
+:root {
+  --paper: #000;
+  --surface: #1a1a1a;
+  --surface2: #232323;
+  --line: #2a2a2a;
+  --low: #d0d1d2;
+  --site-muted: #8e8e8e;
+}
+html, body { background: var(--paper); color: var(--ink); height: 100%; }
+
+.x {
+  width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--low); cursor: pointer;
+}
+
+/* Feedback */
+body.feedback { overflow: hidden; }
+#card { height: 100%; padding: 36px 24px 24px; display: flex; flex-direction: column; gap: 12px; }
+.card-head { display: flex; align-items: center; }
+.card-head h1 { margin: 0; font-size: 28px; font-weight: 500; letter-spacing: -0.4px; flex: 1; }
+.lede { font-size: 19px; color: var(--low); line-height: 1.3; }
+.editor {
+  position: relative; flex: 1; min-height: 130px;
+  border: 1px solid #4a4a4a; border-radius: 12px; background: var(--paper);
+}
+.editor textarea {
+  position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: none;
+  background: transparent; color: var(--ink); font: 19px/1.3 var(--sans); padding: 8px 13px; caret-color: #fff;
+  user-select: text; scrollbar-width: none;
+}
+.editor textarea::placeholder { color: var(--site-muted); }
+.buttons { display: flex; justify-content: flex-end; gap: 10px; }
+.site-button {
+  font-size: 16px; font-weight: 500; height: 30px; padding: 0 14px; border-radius: 9px;
+  border: 1px solid var(--line); color: var(--ink); cursor: pointer; white-space: nowrap;
+}
+.site-button:hover { background: var(--surface); }
+.send {
+  font-size: 18px; font-weight: 500; height: 32px; padding: 0 22px; border-radius: 9px;
+  background: var(--ink); color: var(--paper); cursor: pointer;
+}
+.send:disabled { opacity: 0.35; cursor: default; }
+.done { font-size: 19px; color: var(--low); padding: 18px 0; line-height: 1.35; }
+
+/* Manual */
+body.manual { overflow-y: auto; scrollbar-width: none; }
+body.manual::-webkit-scrollbar { display: none; }
+#drag { position: fixed; left: 0; right: 0; top: 0; height: 28px; z-index: 1; }
+#close { position: fixed; top: 10px; right: 12px; z-index: 2; }
+#page { padding: 28px 28px 30px; user-select: text; cursor: auto; }
+#page a { color: var(--ink); cursor: pointer; }
+.m-title { font-size: 26px; font-weight: 500; letter-spacing: -0.5px; }
+.panel-rule { height: 1px; background: var(--ink); margin: 10px 0 12px; }
+.m-intro, .m-text { font-size: 19px; color: var(--low); line-height: calc(1.3em + 4px); max-width: 680px; }
+.m-text { margin-top: 10px; }
+.contents {
+  margin-top: 18px; padding: 16px; max-width: 680px;
+  border: 1px solid var(--line); border-radius: 12px;
+}
+.contents-title { font-size: 15px; font-weight: 500; color: var(--site-muted); margin-bottom: 8px; }
+.contents-cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+.contents-col { display: flex; flex-direction: column; gap: 4px; }
+.contents-line { display: flex; align-items: baseline; gap: 10px; padding: 4px 0; cursor: pointer; text-align: left; }
+.contents-line .n { font-size: 16px; color: var(--site-muted); width: 18px; text-align: right; font-variant-numeric: tabular-nums; }
+.contents-line .t { font-size: 17px; font-weight: 500; color: var(--low); }
+.contents-line:hover .t { color: var(--ink); text-decoration: underline; }
+.m-heading { display: flex; align-items: baseline; max-width: 680px; margin-top: 34px; margin-bottom: 2px; }
+.m-heading h2 { flex: 1; margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -0.3px; }
+.m-heading button { font-size: 14px; color: var(--site-muted); cursor: pointer; }
+.heading-rule { height: 0.75px; background: rgba(255, 255, 255, 0.85); max-width: 680px; margin: 6px 0 4px; }
+.m-bullets { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding-left: 4px; }
+.m-bullet { display: flex; gap: 10px; font-size: 19px; line-height: 1.3; }
+.m-bullet .dash { color: var(--site-muted); }
+.m-link {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; cursor: pointer;
+  font-size: 19px; font-weight: 500; color: var(--ink); text-decoration: underline;
+}

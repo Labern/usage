@@ -1,0 +1,29 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Connect Claude Account</title>
+    <style>
+      /* The Mac's bar: deep indigo, a rounded "Done" button, the instruction in white. */
+      html, body { margin: 0; height: 100%; background: rgb(15, 12, 41); overflow: hidden; font: 11px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #fff; user-select: none; }
+      .bar { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; }
+      button {
+        height: 28px; padding: 0 14px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.18);
+        background: rgba(255,255,255,0.12); color: #fff; font: inherit; font-size: 12px; white-space: nowrap;
+      }
+      button:hover { background: rgba(255,255,255,0.2); }
+      button:disabled { opacity: 0.5; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <button id="done">Done â€” I'm logged in</button>
+      <span>Log into your Claude account, then click Done. No need to navigate anywhere else.</span>
+    </div>
+    <script type="module">
+      import { invoke } from "@tauri-apps/api/core";
+      const done = document.getElementById("done");
+      done.addEventListener("click", () => { done.disabled = true; invoke("connect_done"); });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,109 @@
+@import "./brand.css";
+
+/* The window: a transparent margin for the shadow, the black panel, and the
+   arrow pointing at the menu bar item (on Windows, the taskbar). */
+html, body { background: transparent; overflow: hidden; }
+#frame { padding: 14px 14px 0; display: inline-flex; flex-direction: column; align-items: stretch; }
+#frame.edge-top { padding: 0 14px 14px; }
+
+#panel {
+  background: var(--ground);
+  color: var(--ink);
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 30px rgba(0, 0, 0, 0.55);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  opacity: 1;
+  transition: opacity 0.12s ease-out;
+}
+#panel::-webkit-scrollbar { display: none; }
+#panel.hidden { opacity: 0; transition: none; }
+
+.arrow { height: 11px; position: relative; }
+.arrow::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--arrow-x, 50%) - 11px);
+  width: 22px;
+  height: 11px;
+  background: var(--ground);
+}
+.arrow.down::after { top: -1px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.arrow.up::after { bottom: -1px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+#frame:not(.edge-top) #arrow-top, #frame.edge-top #arrow-bottom { display: none; }
+
+/* ParadoxPopoverContent, classic variants: 400 wide, 22 top, 24 sides and bottom. */
+#content { width: 400px; padding: 22px 24px 24px; line-height: 1.2; }
+
+.header { display: flex; align-items: center; gap: 14px; }
+.header .spacer { flex: 1; }
+.title { font-family: var(--serif); font-size: 26px; font-weight: 400; line-height: 1.15; }
+
+.controls { display: flex; align-items: center; gap: 16px; font-size: 12px; }
+
+/* The wheel. */
+.gauge { position: relative; width: 136px; height: 136px; flex: none; }
+.gauge canvas { position: absolute; left: -7px; top: -7px; width: 150px; height: 150px; }
+.gauge-label {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+}
+.gauge-num { font-family: var(--mono); font-weight: 700; font-size: 38px; line-height: 1.1; color: #fff; letter-spacing: -0.5px; }
+.gauge-used { font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.5); }
+
+.top { display: flex; align-items: center; gap: 28px; margin-top: 36px; }
+.top .spacer { flex: 1; min-width: 0; }
+.facts { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+
+.f13 { font-size: 13px; }
+.f12 { font-size: 12px; }
+.time { font-size: 22px; font-variant-numeric: tabular-nums; }
+.nowrap { white-space: nowrap; }
+
+.connect { font-size: 13px; font-weight: 500; color: var(--ink); margin-top: 18px; align-self: flex-start; cursor: pointer; }
+.connect:hover { opacity: 0.8; }
+
+.turns {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  column-gap: 14px;
+  row-gap: 13px;
+  align-items: baseline;
+  margin-top: 14px;
+  white-space: nowrap;
+}
+.turns .ago { text-align: right; }
+.turns .impact { text-align: right; }
+
+/* Centred: the wheel centred, the details centred beneath it. */
+.centred-details { display: flex; flex-direction: column; align-items: center; margin-top: 30px; }
+.session-block { display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; }
+.week-block {
+  display: grid; grid-template-columns: auto auto; column-gap: 8px; row-gap: 7px;
+  font-size: 13px; margin-top: 18px; align-items: baseline;
+}
+.week-block .value { text-align: right; }
+
+/* Out of usage: one white bar, black type. */
+.notice {
+  background: var(--ink); color: var(--ground);
+  padding: 8px 12px; margin-top: 24px;
+  display: flex; flex-direction: column; gap: 6px; font-size: 12px; white-space: nowrap;
+}
+.notice .line { display: flex; align-items: baseline; }
+.notice .line .gap { flex: 1; min-width: 12px; }
+.notice .medium { font-weight: 500; }
+.notice .divider { height: 1px; background: rgba(0, 0, 0, 0.18); }
+.notice .reset { cursor: pointer; }
+
+.footer { display: flex; align-items: center; margin-top: 16px; }
+.footer .spacer { flex: 1; }
+.legal { font-size: 10px; color: var(--muted); white-space: nowrap; }
+.footer-mark { display: flex; align-items: center; flex: 1; }
+.footer-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+
+[data-help] { position: relative; }
+
+/* Browser preview only. */
+html.devmock { background: #2b3550; }
