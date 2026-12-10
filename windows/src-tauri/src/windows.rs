@@ -147,56 +147,14 @@ pub fn place_popover(app: &AppHandle) {
 
     // The edge to open from: the taskbar's, or failing that the nearest one.
     let edge = crate::strip::taskbar_edge().unwrap_or(if cy > (t + b) / 2.0 { Edge::Bottom } else { Edge::Top });
-    let f = popover_frame(edge, (cx, cy), (l, t, r, b), scale, *CONTENT_WIDTH.lock(), *CONTENT_HEIGHT.lock());
+    let style = binaria_desktop::geometry::PopoverStyle { margin: MARGIN, arrow: ARROW };
+    let f = binaria_desktop::geometry::popover_frame(edge, (cx, cy), (l, t, r, b), scale, (*CONTENT_WIDTH.lock(), *CONTENT_HEIGHT.lock()), style);
     let (x, y, w, h, arrow, max_content) = (f.x, f.y, f.w, f.h, f.arrow, f.max_content);
 
     let _ = win.set_size(PhysicalSize::new(w as u32, h as u32));
     let _ = win.set_position(PhysicalPosition::new(x as i32, y as i32));
     let _ = app.emit_to(POPOVER, "placement", serde_json::json!({ "arrow": arrow, "edge": edge, "maxHeight": max_content }));
 }
-/// Where the popover goes (physical px), its arrow (logical px along the
-/// taskbar side, from the window's corner) and the tallest its content may be.
-#[derive(Debug)]
-pub(crate) struct PopoverFrame {
-    pub x: f64,
-    pub y: f64,
-    pub w: f64,
-    pub h: f64,
-    pub arrow: f64,
-    pub max_content: f64,
-}
-
-/// The popover opens from the taskbar's edge, its arrow on the anchor
-/// (centre, physical px), kept inside the usable area (l, t, r, b).
-pub(crate) fn popover_frame(
-    edge: crate::strip::Edge,
-    (cx, cy): (f64, f64),
-    (l, t, r, b): (f64, f64, f64, f64),
-    scale: f64,
-    content_width: f64,
-    content_height: f64,
-) -> PopoverFrame {
-    use crate::strip::Edge;
-    let vertical = edge.vertical();
-    let max_content = if vertical { (b - t) / scale - MARGIN * 2.0 } else { (b - t) / scale - MARGIN - ARROW };
-    let content = content_height.min(max_content);
-    let (w, h) = if vertical {
-        (((content_width + MARGIN + ARROW) * scale).round(), ((content + MARGIN * 2.0) * scale).round())
-    } else {
-        (((content_width + MARGIN * 2.0) * scale).round(), ((content + MARGIN + ARROW) * scale).round())
-    };
-    let clamp_x = |x: f64| x.max(l).min(r - w);
-    let clamp_y = |y: f64| y.max(t).min(b - h);
-    let (x, y) = match edge {
-        Edge::Bottom => (clamp_x(cx - w / 2.0), b - h),
-        Edge::Top => (clamp_x(cx - w / 2.0), t),
-        Edge::Left => (l, clamp_y(cy - h / 2.0)),
-        Edge::Right => (r - w, clamp_y(cy - h / 2.0)),
-    };
-    let arrow = if vertical { (cy - y) / scale } else { (cx - x) / scale };
-    PopoverFrame { x, y, w, h, arrow, max_content }
-}
-
 pub fn show_popover(app: &AppHandle) {
     *ANCHOR.lock() = Anchor::Auto;
     show_popover_at(app);
@@ -507,56 +465,4 @@ pub async fn connect_done(app: AppHandle) {
     set_status("Checking for a valid session…");
     monitor::refresh_now(app.clone());
 }
-
-#[cfg(test)]
-mod popover_frame_tests {
-    //! The popover against a taskbar on each edge, at 2880×1800 and 225%.
-    use super::*;
-    use crate::strip::Edge;
-
-    const S: f64 = 2.25;
-    // Usable areas with the taskbar taken out, and the item's centre on it.
-    fn cases() -> Vec<(Edge, (f64, f64, f64, f64), (f64, f64))> {
-        vec![
-            (Edge::Bottom, (0.0, 0.0, 2880.0, 1692.0), (2180.0, 1746.0)),
-            (Edge::Top, (0.0, 108.0, 2880.0, 1800.0), (2180.0, 54.0)),
-            (Edge::Left, (140.0, 0.0, 2880.0, 1800.0), (70.0, 1150.0)),
-            (Edge::Right, (0.0, 0.0, 2740.0, 1800.0), (2810.0, 1150.0)),
-        ]
-    }
-
-    #[test]
-    fn opens_against_the_taskbar_inside_the_usable_area() {
-        for (edge, (l, t, r, b), c) in cases() {
-            let f = popover_frame(edge, c, (l, t, r, b), S, 400.0, 600.0);
-            assert!(f.x >= l && f.y >= t && f.x + f.w <= r && f.y + f.h <= b, "{edge:?}: {f:?}");
-            match edge {
-                Edge::Bottom => assert_eq!(f.y + f.h, b),
-                Edge::Top => assert_eq!(f.y, t),
-                Edge::Left => assert_eq!(f.x, l),
-                Edge::Right => assert_eq!(f.x + f.w, r),
-            }
-        }
-    }
-
-    #[test]
-    fn the_arrow_points_at_the_item() {
-        for (edge, area, (cx, cy)) in cases() {
-            let f = popover_frame(edge, (cx, cy), area, S, 400.0, 600.0);
-            let at = if edge.vertical() { f.y + f.arrow * S } else { f.x + f.arrow * S };
-            let want = if edge.vertical() { cy } else { cx };
-            assert!((at - want).abs() < 0.5, "{edge:?}: arrow at {at}, item at {want}");
-            let along = if edge.vertical() { f.h } else { f.w } / S;
-            assert!(f.arrow > 0.0 && f.arrow < along, "{edge:?}: {} of {along}", f.arrow);
-        }
-    }
-
-    #[test]
-    fn a_tall_popover_is_capped_to_the_screen() {
-        for (edge, (l, t, r, b), c) in cases() {
-            let f = popover_frame(edge, c, (l, t, r, b), S, 400.0, 5000.0);
-            assert!(f.h <= b - t + 1.0, "{edge:?}: {} > {}", f.h, b - t);
-            assert!(f.max_content < 5000.0);
-        }
-    }
-}
+// The popover placement tests moved with popover_frame to binaria-desktop.

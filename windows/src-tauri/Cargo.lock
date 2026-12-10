@@ -263,6 +263,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
+name = "binaria-desktop"
+version = "0.1.0"
+source = "git+https://github.com/Labern/pax-binaria?rev=a044c25a42522bd893b96b31d30581fc13fc9754#a044c25a42522bd893b96b31d30581fc13fc9754"
+dependencies = [
+ "serde",
+ "windows",
+]
+
+[[package]]
 name = "bit-set"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4579,6 +4588,7 @@ name = "usage"
 version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
+ "binaria-desktop",
  "chrono",
  "dirs 6.0.0",
  "local-ip-address",

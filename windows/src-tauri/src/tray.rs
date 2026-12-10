@@ -45,12 +45,7 @@ pub fn gauge_rgb(percent: f64) -> (f32, f32, f32) {
 }
 
 pub fn light_taskbar() -> bool {
-    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
-    RegKey::predef(HKEY_CURRENT_USER)
-        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
-        .and_then(|k| k.get_value::<u32, _>("SystemUsesLightTheme"))
-        .map(|v| v == 1)
-        .unwrap_or(false)
+    binaria_desktop::windows::light_taskbar()
 }
 
 fn icon_scale(app: &AppHandle) -> f32 {

@@ -29,6 +29,8 @@ dirs = "6"
 parking_lot = "0.12"
 uuid = { version = "1", features = ["v4"] }
 winreg = "0.55"
+# Shared desktop pieces (taskbar text, popover placement, full screen, theme), from Pax Binaria.
+binaria-desktop = { git = "https://github.com/Labern/pax-binaria", rev = "a044c25a42522bd893b96b31d30581fc13fc9754" }
 notify = "8"
 base64 = "0.22"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_Graphics_Dwm"] }
