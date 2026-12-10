@@ -32,3 +32,15 @@ body.light #item:hover { background: rgba(0, 0, 0, 0.05); }
 .w-regular { font-family: var(--sans); font-weight: 400; position: relative; top: 0.5px; }
 .w-medium { font-family: var(--sans); font-weight: 500; position: relative; top: 0.5px; }
 .secondary { color: var(--secondary); }
+
+/* A left or right taskbar: the icon over the figure, centred across it. */
+body.vertical { align-items: flex-start; justify-content: center; }
+body.vertical #item {
+  flex-direction: column;
+  gap: 4px;
+  height: auto;
+  padding: 6px 4px;
+  margin-top: 4px;
+}
+body.vertical #item img { width: 18px; height: 18px; margin: 0; }
+body.vertical .figure { font-size: 12px; top: 0; }

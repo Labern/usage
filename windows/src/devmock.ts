@@ -39,7 +39,16 @@ if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) {
     invoke: async (cmd: string, args: any) => {
       if (cmd === "get_state") return snapshot;
       if (cmd === "manual_text") return (await import("../../MANUAL.md?raw")).default;
-      if (cmd === "plugin:event|listen") return next++;
+      if (cmd === "plugin:event|listen") {
+        // ?edge=left|top|right|bottom (&room=) plays the taskbar's side.
+        const edge = q.get("edge");
+        const payload = !edge ? null
+          : args.event === "placement" ? { arrow: Number(q.get("arrow") ?? 200), edge, maxHeight: 2000 }
+          : args.event === "strip-layout" ? { edge, vertical: edge === "left" || edge === "right", room: Number(q.get("room") ?? 10000) }
+          : null;
+        if (payload) setTimeout(() => callbacks.get(args.handler)?.({ event: args.event, id: 0, payload }), 50);
+        return next++;
+      }
       console.debug("[devmock]", cmd, args);
       return null;
     },

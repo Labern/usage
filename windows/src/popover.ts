@@ -162,13 +162,16 @@ content.addEventListener("click", (e) => {
   }
 });
 
-listen<{ arrowX: number; edge: "top" | "bottom"; maxHeight: number }>("placement", (e) => {
-  frame.classList.toggle("edge-top", e.payload.edge === "top");
-  frame.style.setProperty("--arrow-x", `${e.payload.arrowX - 14}px`);
-  document.querySelectorAll<HTMLElement>(".arrow").forEach((a) => a.style.setProperty("--arrow-x", `${e.payload.arrowX - 14}px`));
-  panel.style.maxHeight = `${e.payload.maxHeight}px`;
+type Edge = "left" | "top" | "right" | "bottom";
+listen<{ arrow: number; edge: Edge; maxHeight: number }>("placement", (e) => {
+  const { arrow, edge, maxHeight } = e.payload;
+  frame.className = `edge-${edge}`;
+  // Keep the arrow off the panel's rounded corners.
+  const along = edge === "left" || edge === "right" ? frame.offsetHeight || window.innerHeight : frame.offsetWidth || window.innerWidth;
+  const at = Math.max(14 + 18, Math.min(along - 14 - 18, arrow));
+  document.getElementById("arrow")!.style.setProperty("--at", `${at}px`);
+  panel.style.maxHeight = `${maxHeight}px`;
 });
-
 listen("popover-shown", () => {
   // A short fade in, as NSPopover does.
   panel.classList.add("hidden");

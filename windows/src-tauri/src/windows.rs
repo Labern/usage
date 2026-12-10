@@ -121,9 +121,18 @@ fn popover_anchor(app: &AppHandle) -> (f64, f64, f64, f64) {
     }
 }
 
-/// Sizes the popover to its content and puts it against the taskbar with its
-/// arrow on the tray icon, clamped inside the screen.
+/// The work area of a monitor (physical px: left, top, right, bottom), less
+/// the band an auto-hiding taskbar shows in.
+fn usable_area(wa: &tauri::PhysicalRect<i32, u32>) -> (f64, f64, f64, f64) {
+    let (x, y) = (wa.position.x as f64, wa.position.y as f64);
+    crate::strip::usable(x, y, x + wa.size.width as f64, y + wa.size.height as f64)
+}
+
+/// Sizes the popover to its content and puts it against the taskbar, on
+/// whichever edge that is, with its arrow on the item it opened from; clamped
+/// inside the screen. (On the Mac it always hangs below the menu bar.)
 pub fn place_popover(app: &AppHandle) {
+    use crate::strip::Edge;
     let Some(win) = app.get_webview_window(POPOVER) else { return };
     let (ax, ay, aw, ah) = popover_anchor(app);
     let (cx, cy) = (ax + aw / 2.0, ay + ah / 2.0);
@@ -134,32 +143,58 @@ pub fn place_popover(app: &AppHandle) {
         .or_else(|| app.primary_monitor().ok().flatten());
     let Some(monitor) = monitor else { return };
     let scale = monitor.scale_factor();
-    let wa = monitor.work_area();
-    let (wx, wy, ww, wh) = (wa.position.x as f64, wa.position.y as f64, wa.size.width as f64, wa.size.height as f64);
+    let (l, t, r, b) = usable_area(monitor.work_area());
 
-    // An auto-hiding taskbar leaves the work area the whole screen: stop above
-    // where the taskbar shows, as the Mac popover hangs below the menu bar.
-    let bottom = match crate::strip::bottom_taskbar_top() {
-        Some((top, left, right)) if left < wx + ww && right > wx && top > wy => top.min(wy + wh),
-        _ => wy + wh,
-    };
-    let wh = bottom - wy;
-    let content = *CONTENT_HEIGHT.lock();
-    let max_content = wh / scale - MARGIN - ARROW;
-    let content = content.min(max_content);
-    let w = ((*CONTENT_WIDTH.lock() + MARGIN * 2.0) * scale).round();
-    let h = ((content + MARGIN + ARROW) * scale).round();
-    let edge_bottom = cy > wy + wh / 2.0;
-    let x = (cx - w / 2.0).max(wx).min(wx + ww - w);
-    let y = if edge_bottom { wy + wh - h } else { wy };
+    // The edge to open from: the taskbar's, or failing that the nearest one.
+    let edge = crate::strip::taskbar_edge().unwrap_or(if cy > (t + b) / 2.0 { Edge::Bottom } else { Edge::Top });
+    let f = popover_frame(edge, (cx, cy), (l, t, r, b), scale, *CONTENT_WIDTH.lock(), *CONTENT_HEIGHT.lock());
+    let (x, y, w, h, arrow, max_content) = (f.x, f.y, f.w, f.h, f.arrow, f.max_content);
 
     let _ = win.set_size(PhysicalSize::new(w as u32, h as u32));
     let _ = win.set_position(PhysicalPosition::new(x as i32, y as i32));
-    let _ = app.emit_to(
-        POPOVER,
-        "placement",
-        serde_json::json!({ "arrowX": (cx - x) / scale, "edge": if edge_bottom { "bottom" } else { "top" }, "maxHeight": max_content }),
-    );
+    let _ = app.emit_to(POPOVER, "placement", serde_json::json!({ "arrow": arrow, "edge": edge, "maxHeight": max_content }));
+}
+/// Where the popover goes (physical px), its arrow (logical px along the
+/// taskbar side, from the window's corner) and the tallest its content may be.
+#[derive(Debug)]
+pub(crate) struct PopoverFrame {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub arrow: f64,
+    pub max_content: f64,
+}
+
+/// The popover opens from the taskbar's edge, its arrow on the anchor
+/// (centre, physical px), kept inside the usable area (l, t, r, b).
+pub(crate) fn popover_frame(
+    edge: crate::strip::Edge,
+    (cx, cy): (f64, f64),
+    (l, t, r, b): (f64, f64, f64, f64),
+    scale: f64,
+    content_width: f64,
+    content_height: f64,
+) -> PopoverFrame {
+    use crate::strip::Edge;
+    let vertical = edge.vertical();
+    let max_content = if vertical { (b - t) / scale - MARGIN * 2.0 } else { (b - t) / scale - MARGIN - ARROW };
+    let content = content_height.min(max_content);
+    let (w, h) = if vertical {
+        (((content_width + MARGIN + ARROW) * scale).round(), ((content + MARGIN * 2.0) * scale).round())
+    } else {
+        (((content_width + MARGIN * 2.0) * scale).round(), ((content + MARGIN + ARROW) * scale).round())
+    };
+    let clamp_x = |x: f64| x.max(l).min(r - w);
+    let clamp_y = |y: f64| y.max(t).min(b - h);
+    let (x, y) = match edge {
+        Edge::Bottom => (clamp_x(cx - w / 2.0), b - h),
+        Edge::Top => (clamp_x(cx - w / 2.0), t),
+        Edge::Left => (l, clamp_y(cy - h / 2.0)),
+        Edge::Right => (r - w, clamp_y(cy - h / 2.0)),
+    };
+    let arrow = if vertical { (cy - y) / scale } else { (cx - x) / scale };
+    PopoverFrame { x, y, w, h, arrow, max_content }
 }
 
 pub fn show_popover(app: &AppHandle) {
@@ -342,16 +377,6 @@ pub fn window_ready(app: &AppHandle, label: &str, content_height: Option<f64>) {
     let _ = win.set_focus();
 }
 
-/// The bottom of the work area (physical px), or the top of an auto-hiding
-/// taskbar on it: windows stop above where the taskbar shows.
-fn usable_bottom(wa: &tauri::PhysicalRect<i32, u32>) -> f64 {
-    let bottom = (wa.position.y + wa.size.height as i32) as f64;
-    match crate::strip::bottom_taskbar_top() {
-        Some((top, left, right)) if left < (wa.position.x + wa.size.width as i32) as f64 && right > wa.position.x as f64 => bottom.min(top),
-        _ => bottom,
-    }
-}
-
 /// The window follows the page's height, keeping its top edge where it is,
 /// never taller than the screen below its top (the page scrolls instead).
 pub fn fit_height(app: &AppHandle, win: &tauri::WebviewWindow, wanted: f64) {
@@ -359,7 +384,7 @@ pub fn fit_height(app: &AppHandle, win: &tauri::WebviewWindow, wanted: f64) {
     let scale = win.scale_factor().unwrap_or(1.0);
     let mut h = wanted.ceil();
     if let Some(m) = app.monitor_from_point(pos.x as f64 + 1.0, pos.y as f64 + 1.0).ok().flatten() {
-        let room = ((usable_bottom(m.work_area()) - pos.y as f64) / scale - 8.0).max(200.0);
+        let room = ((usable_area(m.work_area()).3 - pos.y as f64) / scale - 8.0).max(200.0);
         h = h.min(room);
     }
     if (size.height as f64 / scale - h).abs() > 0.5 {
@@ -378,11 +403,14 @@ fn position_beside(app: &AppHandle, win: &tauri::WebviewWindow, anchor: Rect, ga
     let wa = monitor.work_area();
     // targetWindowX works in points; convert physical → logical and back.
     let l = |v: f64| v / scale;
-    let screen = Rect { x: l(wa.position.x as f64), y: l(wa.position.y as f64), width: l(wa.size.width as f64), height: l(usable_bottom(wa) - wa.position.y as f64) };
+    let (ul, ut, ur, ub) = usable_area(wa);
+    let screen = Rect { x: l(ul), y: l(ut), width: l(ur - ul), height: l(ub - ut) };
     let a = Rect { x: l(anchor.x), y: l(anchor.y), width: l(anchor.width), height: l(anchor.height) };
     let (ow, oh) = (l(outer.width as f64), l(outer.height as f64));
     let x = if (gap - 14.0).abs() < 0.01 {
-        target_window_x(ow, a, WindowSide::Left, screen)
+        // Left of the popover, or right of it when the taskbar is on the left.
+        let side = if a.x - ow - gap >= screen.x { WindowSide::Left } else { WindowSide::Right };
+        target_window_x(ow, a, side, screen)
     } else if a.x - gap - ow >= screen.x {
         a.x - gap - ow
     } else {
@@ -478,4 +506,57 @@ pub async fn connect_done(app: AppHandle) {
     store::save_session_info(&store::SessionInfo { user_agent: api::edge_user_agent() });
     set_status("Checking for a valid session…");
     monitor::refresh_now(app.clone());
+}
+
+#[cfg(test)]
+mod popover_frame_tests {
+    //! The popover against a taskbar on each edge, at 2880×1800 and 225%.
+    use super::*;
+    use crate::strip::Edge;
+
+    const S: f64 = 2.25;
+    // Usable areas with the taskbar taken out, and the item's centre on it.
+    fn cases() -> Vec<(Edge, (f64, f64, f64, f64), (f64, f64))> {
+        vec![
+            (Edge::Bottom, (0.0, 0.0, 2880.0, 1692.0), (2180.0, 1746.0)),
+            (Edge::Top, (0.0, 108.0, 2880.0, 1800.0), (2180.0, 54.0)),
+            (Edge::Left, (140.0, 0.0, 2880.0, 1800.0), (70.0, 1150.0)),
+            (Edge::Right, (0.0, 0.0, 2740.0, 1800.0), (2810.0, 1150.0)),
+        ]
+    }
+
+    #[test]
+    fn opens_against_the_taskbar_inside_the_usable_area() {
+        for (edge, (l, t, r, b), c) in cases() {
+            let f = popover_frame(edge, c, (l, t, r, b), S, 400.0, 600.0);
+            assert!(f.x >= l && f.y >= t && f.x + f.w <= r && f.y + f.h <= b, "{edge:?}: {f:?}");
+            match edge {
+                Edge::Bottom => assert_eq!(f.y + f.h, b),
+                Edge::Top => assert_eq!(f.y, t),
+                Edge::Left => assert_eq!(f.x, l),
+                Edge::Right => assert_eq!(f.x + f.w, r),
+            }
+        }
+    }
+
+    #[test]
+    fn the_arrow_points_at_the_item() {
+        for (edge, area, (cx, cy)) in cases() {
+            let f = popover_frame(edge, (cx, cy), area, S, 400.0, 600.0);
+            let at = if edge.vertical() { f.y + f.arrow * S } else { f.x + f.arrow * S };
+            let want = if edge.vertical() { cy } else { cx };
+            assert!((at - want).abs() < 0.5, "{edge:?}: arrow at {at}, item at {want}");
+            let along = if edge.vertical() { f.h } else { f.w } / S;
+            assert!(f.arrow > 0.0 && f.arrow < along, "{edge:?}: {} of {along}", f.arrow);
+        }
+    }
+
+    #[test]
+    fn a_tall_popover_is_capped_to_the_screen() {
+        for (edge, (l, t, r, b), c) in cases() {
+            let f = popover_frame(edge, c, (l, t, r, b), S, 400.0, 5000.0);
+            assert!(f.h <= b - t + 1.0, "{edge:?}: {} > {}", f.h, b - t);
+            assert!(f.max_content < 5000.0);
+        }
+    }
 }

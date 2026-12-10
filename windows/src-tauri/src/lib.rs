@@ -124,6 +124,12 @@ fn strip_size(app: AppHandle, width: f64, height: f64) {
     strip::set_content_size(&app, width, height);
 }
 
+/// The taskbar page has loaded: which way should it read?
+#[tauri::command]
+fn strip_ready(app: AppHandle) {
+    strip::send_layout(&app);
+}
+
 #[tauri::command]
 fn strip_click(app: AppHandle) {
     windows::toggle_popover_from(&app, windows::Anchor::Strip);
@@ -293,6 +299,7 @@ pub fn run() {
             apply_preset,
             strip_size,
             strip_click,
+            strip_ready,
             manual_text,
             js_error,
             send_feedback,

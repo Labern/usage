@@ -1,10 +1,13 @@
 @import "./brand.css";
 
 /* The window: a transparent margin for the shadow, the black panel, and the
-   arrow pointing at the menu bar item (on Windows, the taskbar). */
+   arrow pointing at the menu bar item. On Windows the taskbar can be on any
+   edge: the arrow sits on that side (11px), the margin on the others (14px). */
 html, body { background: transparent; overflow: hidden; }
-#frame { padding: 14px 14px 0; display: inline-flex; flex-direction: column; align-items: stretch; }
-#frame.edge-top { padding: 0 14px 14px; }
+#frame { position: relative; display: inline-flex; flex-direction: column; align-items: stretch; padding: 14px 14px 11px; }
+#frame.edge-top { padding: 11px 14px 14px; }
+#frame.edge-left { padding: 14px 14px 14px 11px; }
+#frame.edge-right { padding: 14px 11px 14px 14px; }
 
 #panel {
   background: var(--ground);
@@ -20,19 +23,11 @@ html, body { background: transparent; overflow: hidden; }
 #panel::-webkit-scrollbar { display: none; }
 #panel.hidden { opacity: 0; transition: none; }
 
-.arrow { height: 11px; position: relative; }
-.arrow::after {
-  content: "";
-  position: absolute;
-  left: calc(var(--arrow-x, 50%) - 11px);
-  width: 22px;
-  height: 11px;
-  background: var(--ground);
-}
-.arrow.down::after { top: -1px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
-.arrow.up::after { bottom: -1px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-#frame:not(.edge-top) #arrow-top, #frame.edge-top #arrow-bottom { display: none; }
-
+#arrow { position: absolute; background: var(--ground); --at: 50%; }
+.edge-bottom #arrow { bottom: 0; left: calc(var(--at) - 11px); width: 22px; height: 12px; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.edge-top #arrow { top: 0; left: calc(var(--at) - 11px); width: 22px; height: 12px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.edge-left #arrow { left: 0; top: calc(var(--at) - 11px); width: 12px; height: 22px; clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+.edge-right #arrow { right: 0; top: calc(var(--at) - 11px); width: 12px; height: 22px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 /* ParadoxPopoverContent, classic variants: 400 wide, 22 top, 24 sides and bottom. */
 #content { width: 400px; padding: 22px 24px 24px; line-height: 1.2; }
 
