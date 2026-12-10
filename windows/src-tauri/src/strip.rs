@@ -2,8 +2,8 @@
 //! (icon, then "› 91%  ›  New session at 23:29") is drawn on the taskbar,
 //! just left of the notification area, in a small borderless window that
 //! never takes focus. Clicking it opens the popover above it, as clicking the
-//! Mac's status item does. It steps aside for full-screen apps and an
-//! auto-hiding taskbar.
+//! Mac's status item does. It steps aside for full-screen apps, and with an
+//! auto-hiding taskbar it comes and goes with the taskbar.
 
 use parking_lot::Mutex;
 use std::time::Duration;
@@ -16,7 +16,8 @@ use windows::Win32::UI::Shell::{
     QUNS_RUNNING_D3D_FULL_SCREEN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, FindWindowW, GetWindowLongPtrW, GetWindowRect, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE,
+    FindWindowExW, FindWindowW, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, SetWindowLongPtrW, SetWindowPos,
+    GWL_EXSTYLE, SM_CXSCREEN, SM_CYSCREEN,
     HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
@@ -48,14 +49,24 @@ fn taskbar() -> Option<(RECT, RECT)> {
     }
 }
 
-/// Full-screen video, a game, a presentation, or a taskbar that hides itself:
-/// the menu bar text gets out of the way.
+fn auto_hide() -> bool {
+    let mut abd = APPBARDATA { cbSize: std::mem::size_of::<APPBARDATA>() as u32, ..Default::default() };
+    unsafe { SHAppBarMessage(ABM_GETSTATE, &mut abd) & 1 != 0 } // ABS_AUTOHIDE
+}
+
+/// An auto-hiding taskbar leaves a sliver on screen while it's away: it
+/// counts as shown once most of it is on the screen.
+fn on_screen(bar: &RECT) -> bool {
+    let (sw, sh) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+    let (w, h) = (bar.right - bar.left, bar.bottom - bar.top);
+    let seen_w = bar.right.min(sw) - bar.left.max(0);
+    let seen_h = bar.bottom.min(sh) - bar.top.max(0);
+    if w >= h { seen_h * 4 >= h * 3 } else { seen_w * 4 >= w * 3 }
+}
+
+/// Full-screen video, a game or a presentation: the menu bar text gets out of the way.
 fn should_hide() -> bool {
     unsafe {
-        let mut abd = APPBARDATA { cbSize: std::mem::size_of::<APPBARDATA>() as u32, ..Default::default() };
-        if SHAppBarMessage(ABM_GETSTATE, &mut abd) & 1 != 0 {
-            return true; // ABS_AUTOHIDE
-        }
         matches!(SHQueryUserNotificationState(), Ok(s) if s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE)
     }
 }
@@ -81,9 +92,10 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         }
     }
     let app = app.clone();
+    // Quick enough to keep up with an auto-hiding taskbar sliding in.
     std::thread::spawn(move || loop {
         place(&app);
-        std::thread::sleep(Duration::from_millis(400));
+        std::thread::sleep(Duration::from_millis(if auto_hide() { 60 } else { 400 }));
     });
     Ok(())
 }
@@ -98,7 +110,8 @@ fn place(app: &AppHandle) {
     let Some(win) = app.get_webview_window(STRIP) else { return };
     let (cw, _) = *CONTENT.lock();
     let hide = should_hide() || cw < 1.0;
-    let Some((bar, notify)) = (!hide).then(taskbar).flatten() else {
+    let found = (!hide).then(taskbar).flatten().filter(|(bar, _)| on_screen(bar));
+    let Some((bar, notify)) = found else {
         if win.is_visible().unwrap_or(false) {
             let _ = win.hide();
         }
