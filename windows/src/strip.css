@@ -44,3 +44,26 @@ body.vertical #item {
 }
 body.vertical #item img { width: 18px; height: 18px; margin: 0; }
 body.vertical .figure { font-size: 12px; top: 0; }
+/* Two lines, like the Windows clock: used when the whole line doesn't fit
+   between the taskbar's buttons and the tray. */
+#item .lines { display: inline-flex; flex-direction: column; justify-content: center; gap: 1px; font-size: 12px; }
+#item .lines .line { display: block; line-height: 15px; text-align: left; }
+#item .lines.tight .line { text-align: right; }
+#item .lines .w-regular, #item .lines .w-medium { top: 0; }
+#item:has(.lines) { gap: 5px; }
+
+/* On a side: the icon, then each chosen item on its own line, wrapped to
+   the taskbar's width. */
+body.vertical #item .lines { align-items: center; max-width: calc(var(--thickness) - 8px); font-size: 11px; gap: 2px; }
+body.vertical #item .lines .line { white-space: normal; text-align: center; line-height: 13px; overflow: hidden; }
+/* The tightest two lines: the icon on the top line, less padding. */
+#item:has(.tight) { padding: 0 3px; }
+#item .lines.tight .line:first-child { display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; }
+#item .lines.tight img { width: 13px; height: 13px; }
+/* No room at all: the icon and percentage, as narrow as they go. */
+#item.squeeze { padding: 0 2px; gap: 1px; }
+/* A thin taskbar (32 px): smaller two lines. */
+body.thin #item { height: calc(100% - 4px); }
+body.thin #item .lines { font-size: 10px; gap: 0; }
+body.thin #item .lines .line { line-height: 12px; }
+body.thin #item .lines.tight img { width: 11px; height: 11px; }

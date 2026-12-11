@@ -7,11 +7,10 @@
 //! The taskbar can be on any edge, at either size, and may hide itself:
 //! - along a top or bottom taskbar the item reads across, left of the tray;
 //! - on a left or right taskbar (too narrow for a line of text) it stacks,
-//!   icon over figure, just above the tray;
-//! - it never covers the taskbar's own buttons: as the Mac hides a menu bar
-//!   item that doesn't fit, it gives up words (the whole line, then the icon
-//!   and figure, then the icon) for the room between the last button and the
-//!   tray, and steps aside when there's none;
+//!   icon over the chosen items, one per line, just above the tray;
+//! - it shows the user's chosen line whenever it can: on one line if it fits
+//!   between the taskbar's last button and the tray, else on two lines like
+//!   the clock; failing that, always at least the icon and percentage;
 //! - with auto-hide it comes and goes with the taskbar;
 //! - it steps aside for full-screen apps;
 //! - Settings › Menu bar › "Show on taskbar" turns it off (the tray icon stays).
@@ -43,9 +42,10 @@ pub fn set_shown(on: bool) {
 static CONTENT: Mutex<(f64, f64)> = Mutex::new((0.0, 0.0));
 /// Where the item is (physical px, x y w h) and the edge it's on, while it's showing.
 static PLACED: Mutex<Option<((f64, f64, f64, f64), Edge)>> = Mutex::new(None);
-/// The layout last sent to the page: the edge, and the room (logical px)
-/// along the taskbar between its buttons and the tray.
-static LAYOUT: Mutex<Option<(Edge, i32)>> = Mutex::new(None);
+/// The layout last sent to the page: the edge, the room (logical px) along
+/// the taskbar between its buttons and the tray, and the taskbar's thickness
+/// (logical px: its height, or its width on a side).
+static LAYOUT: Mutex<Option<(Edge, i32, i32)>> = Mutex::new(None);
 /// Where the taskbar's buttons end (physical px along the bar), and when that was read.
 static BUTTONS_END: Mutex<Option<(Option<i32>, Instant)>> = Mutex::new(None);
 
@@ -107,8 +107,8 @@ pub fn set_content_size(app: &AppHandle, width: f64, height: f64) {
 /// Tells the page which way to lay the item out and how much room it has
 /// (it asks again once loaded).
 pub fn send_layout(app: &AppHandle) {
-    if let Some((edge, room)) = *LAYOUT.lock() {
-        let _ = app.emit_to(STRIP, "strip-layout", serde_json::json!({ "edge": edge, "vertical": edge.vertical(), "room": room }));
+    if let Some((edge, room, thickness)) = *LAYOUT.lock() {
+        let _ = app.emit_to(STRIP, "strip-layout", serde_json::json!({ "edge": edge, "vertical": edge.vertical(), "room": room, "thickness": thickness }));
     }
 }
 
@@ -159,9 +159,11 @@ fn place(app: &AppHandle) -> bool {
     let room = room_for(bar.edge, n, BUTTONS_END.lock().and_then(|(end, _)| end), gap, scale);
     // Which way it reads, and what fits, decide its size: tell the page first;
     // it reports its new size, which places it.
-    if *LAYOUT.lock() != Some((bar.edge, room)) {
+    let across = if bar.edge.vertical() { bar.shown.width() } else { bar.shown.height() };
+    let thickness = (across as f64 / scale).floor() as i32;
+    if *LAYOUT.lock() != Some((bar.edge, room, thickness)) {
         let edge_changed = LAYOUT.lock().map(|l| l.0) != Some(bar.edge);
-        *LAYOUT.lock() = Some((bar.edge, room));
+        *LAYOUT.lock() = Some((bar.edge, room, thickness));
         if edge_changed {
             *CONTENT.lock() = (0.0, 0.0);
         }

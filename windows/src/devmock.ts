@@ -27,7 +27,12 @@ if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) {
       credits: null, noSession: false, variant: centred ? "centred" : "classic", textScale: settings.textScale,
     },
     settings,
-    menuBar: { icon: "pie", iconPng: null, stripIconPng: null, pieces: [{ text: "  ›  37%  ›  +0.41% last turn  ›  New session at 23:29", weight: "system", secondary: false }], text: "37%" },
+    menuBar: (() => {
+      // ?lastturn=0 drops the last-turn item, as in Settings.
+      const line = q.get("lastturn") === "0" ? "37%  ›  New session at 23:29" : "37%  ›  +0.41% last turn  ›  New session at 23:29";
+      const pie = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="7" fill="none" stroke="white" stroke-width="1.5"/><path d="M8 8V1A7 7 0 0 1 14 11Z" fill="white"/></svg>');
+      return { icon: "pie", iconPng: pie, stripIconPng: pie, pieces: [{ text: "  ›  " + line, weight: "system", secondary: false }], text: line };
+    })(),
     activePreset: "classic", percent: 37, isConnected: true, isFetching: false, statusMessage: "",
     lightTaskbar: false, use24h: true,
   };
@@ -44,7 +49,7 @@ if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) {
         const edge = q.get("edge");
         const payload = !edge ? null
           : args.event === "placement" ? { arrow: Number(q.get("arrow") ?? 200), edge, maxHeight: 2000 }
-          : args.event === "strip-layout" ? { edge, vertical: edge === "left" || edge === "right", room: Number(q.get("room") ?? 10000) }
+          : args.event === "strip-layout" ? { edge, vertical: edge === "left" || edge === "right", room: Number(q.get("room") ?? 10000), thickness: Number(q.get("thickness") ?? 48) }
           : null;
         if (payload) setTimeout(() => callbacks.get(args.handler)?.({ event: args.event, id: 0, payload }), 50);
         return next++;
