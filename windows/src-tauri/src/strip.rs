@@ -13,12 +13,14 @@
 //!   and figure, then the icon) for the room between the last button and the
 //!   tray, and steps aside when there's none;
 //! - with auto-hide it comes and goes with the taskbar;
-//! - it steps aside for full-screen apps.
+//! - it steps aside for full-screen apps;
+//! - Settings › Menu bar › "Show on taskbar" turns it off (the tray icon stays).
 
 use binaria_desktop::geometry::{item_frame, room_for};
 pub use binaria_desktop::geometry::Edge;
 use binaria_desktop::windows::{full_screen_app_in_front as should_hide, keep_on_top, make_overlay, taskbar, taskbar_buttons_end as read_buttons_end};
 use parking_lot::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::webview::WebviewWindowBuilder;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl};
@@ -29,6 +31,13 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Webview
 pub const STRIP: &str = "strip";
 /// Gap between the item and the notification area, in logical px.
 const GAP: f64 = 6.0;
+
+/// Settings › "Show on taskbar".
+static SHOWN: AtomicBool = AtomicBool::new(true);
+
+pub fn set_shown(on: bool) {
+    SHOWN.store(on, Ordering::Relaxed);
+}
 
 /// The page's content size, logical px.
 static CONTENT: Mutex<(f64, f64)> = Mutex::new((0.0, 0.0));
@@ -68,6 +77,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     if let Ok(hwnd) = win.hwnd() {
         make_overlay(hwnd.0 as _);
     }
+    #[cfg(debug_assertions)]
     if std::env::var_os("USAGE_DEVTOOLS").is_some() {
         win.open_devtools();
     }
@@ -132,6 +142,11 @@ fn place(app: &AppHandle) -> bool {
         }
         *PLACED.lock() = None;
     };
+    if !SHOWN.load(Ordering::Relaxed) {
+        trace("hidden: turned off in Settings".into());
+        hide_it();
+        return false;
+    }
     let Some(bar) = bar.filter(|b| b.on_screen() && !should_hide()) else {
         trace(format!("hidden: taskbar off screen or full-screen app (busy={})", should_hide()));
         hide_it();

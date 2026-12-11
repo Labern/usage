@@ -220,6 +220,7 @@ fn set_settings(app: AppHandle, settings: store::AppSettings) {
         let changed = s.settings.launch_at_login != settings.launch_at_login;
         s.settings = settings.clone();
         store::save_settings(&s.settings);
+        strip::set_shown(s.settings.show_on_taskbar);
         changed
     };
     if launch_changed {
@@ -312,8 +313,13 @@ pub fn run() {
         ])
         .setup(|app| {
             let handle = app.handle().clone();
-            let launch = handle.state::<Monitor>().0.lock().settings.launch_at_login;
+            let (launch, shown) = {
+                let m = handle.state::<Monitor>();
+                let s = m.0.lock();
+                (s.settings.launch_at_login, s.settings.show_on_taskbar)
+            };
             apply_launch_at_login(&handle, launch);
+            strip::set_shown(shown);
             tray::create(&handle)?;
             windows::create_popover(&handle)?;
             strip::create(&handle)?;

@@ -103,7 +103,8 @@ function render() {
     details += row("Reset Tokens", showHide("showResets", s.showResets));
   }
 
-  let menuBar = replica(snap) + presets(snap.activePreset);
+  let menuBar = row("Show on taskbar", onOff("showOnTaskbar", s.showOnTaskbar), "To the left of the icons by the clock");
+  menuBar += replica(snap) + presets(snap.activePreset);
   menuBar += row("Icon", segment("icon", [{ value: "pie", label: "Pie" }, { value: "ring", label: "Ring" }, { value: "off", label: "Off" }], icon));
   if (icon === "pie") {
     menuBar += row("Pie colour", segment("pieColour", [{ value: "legacy", label: "Legacy" }, { value: "modern", label: "Solid" }, { value: "gradient", label: "Gradient" }], s.pieColour));

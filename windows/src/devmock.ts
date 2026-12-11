@@ -11,7 +11,7 @@ if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) {
     theme: "paradox", layout: centred ? "paradoxCentred" : "paradox", textScale: Number(q.get("scale") ?? 1),
     showModelUsage: true, showBurn: true, showResets: true, showCredits: false, pieColour: "modern",
     menuBarLook: "classic", showPercent: true, showLastTurn: true, showNextSession: true, showPieIcon: true,
-    useRing: false, separatorStyle: "chevron", launchAtLogin: true,
+    useRing: false, separatorStyle: "chevron", launchAtLogin: true, showOnTaskbar: true,
   };
   const snapshot = {
     popover: {

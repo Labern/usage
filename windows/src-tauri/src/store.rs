@@ -196,6 +196,9 @@ pub struct AppSettings {
     pub use_ring: bool,
     pub separator_style: SeparatorStyle,
     pub launch_at_login: bool,
+    /// Windows only: show the menu bar item's text on the taskbar, to the left
+    /// of the tray icons. On by default; some Windows users won't expect it.
+    pub show_on_taskbar: bool,
 }
 impl Default for AppSettings {
     fn default() -> Self {
@@ -217,6 +220,7 @@ impl Default for AppSettings {
             use_ring: false,
             separator_style: SeparatorStyle::Chevron,
             launch_at_login: true,
+            show_on_taskbar: true,
         }
     }
 }

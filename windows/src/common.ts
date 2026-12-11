@@ -23,6 +23,7 @@ export interface Settings {
   useRing: boolean;
   separatorStyle: Separator;
   launchAtLogin: boolean;
+  showOnTaskbar: boolean;
 }
 
 export interface Turn { id: string; model: string; ago: string; impact: string | null }

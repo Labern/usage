@@ -298,6 +298,7 @@ pub fn open_aux(app: &AppHandle, kind: &str) {
     }
     let built = builder.build();
     let Ok(win) = built else { return };
+    #[cfg(debug_assertions)]
     if std::env::var_os("USAGE_DEVTOOLS").is_some() {
         win.open_devtools();
     }

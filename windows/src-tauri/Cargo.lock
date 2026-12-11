@@ -265,7 +265,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 [[package]]
 name = "binaria-desktop"
 version = "0.1.0"
-source = "git+https://github.com/Labern/pax-binaria?rev=a044c25a42522bd893b96b31d30581fc13fc9754#a044c25a42522bd893b96b31d30581fc13fc9754"
+source = "git+https://github.com/Labern/pax-binaria?rev=cfa43d602620ba84cec9d7318e904b99a275080a#cfa43d602620ba84cec9d7318e904b99a275080a"
 dependencies = [
  "serde",
  "windows",
