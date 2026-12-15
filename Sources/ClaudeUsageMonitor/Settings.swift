@@ -99,8 +99,22 @@ struct AppBackground: View {
     }
 }
 
+/// Where the popover names the plan ("Ultra", "Max 20x"): under the word
+/// Usage, under the wheel, or nowhere. Settings › Appearance › Plan.
+enum PlanPosition: String, Codable, CaseIterable {
+    case underTitle, underWheel, off
+    var label: String {
+        switch self {
+        case .underTitle: return "Under Usage"
+        case .underWheel: return "Under circle"
+        case .off: return "Off"
+        }
+    }
+}
+
 struct AppSettings: Codable {
     var theme: AppTheme = .paradox
+    var planPosition: PlanPosition = .underTitle
     var layout: AppLayout = .full
     /// Size of the whole popover, 1 = as designed (0.85…1.3).
     var textScale: Double = 1.0
@@ -177,6 +191,7 @@ struct AppSettings: Codable {
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
         textScale = try c.decodeIfPresent(Double.self, forKey: .textScale) ?? d.textScale
         showModelUsage = try c.decodeIfPresent(Bool.self, forKey: .showModelUsage) ?? d.showModelUsage
+        planPosition = (try? c.decodeIfPresent(PlanPosition.self, forKey: .planPosition)) ?? d.planPosition
         showBurn = try c.decodeIfPresent(Bool.self, forKey: .showBurn) ?? d.showBurn
         showResets = try c.decodeIfPresent(Bool.self, forKey: .showResets) ?? d.showResets
         showCredits = try c.decodeIfPresent(Bool.self, forKey: .showCredits) ?? d.showCredits

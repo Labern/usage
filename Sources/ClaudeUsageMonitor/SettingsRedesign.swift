@@ -201,6 +201,9 @@ struct ParadoxSettingsView: View {
                     }
                 }
                 row("Size") { TextScaleSlider(scale: bind(\.textScale), compact: true) }
+                row("Plan") {
+                    BrandSegment(options: PlanPosition.allCases, label: { $0.label }, selection: bind(\.planPosition))
+                }
             }
             .animation(.easeOut(duration: 0.2), value: settings.layout)
 

@@ -123,6 +123,10 @@ struct ParadoxPopoverData {
     var weekResetsIn: String? = nil
     /// The weekly limit is used up: the wheel says when it resets, not 0%.
     var weekOut = false
+    /// Settings › Appearance › Plan.
+    var planPosition: PlanPosition = .underTitle
+    var planUnderTitle: String? { planPosition == .underTitle ? plan : nil }
+    var planUnderWheel: String? { planPosition == .underWheel ? plan : nil }
 
     static let sample = ParadoxPopoverData(
         percent: 91,
@@ -279,9 +283,9 @@ struct ParadoxPopoverContent: View {
                 // Centred layouts set the title on the right.
                 let titleRight = variant == .centredStack || variant == .centredColumns
                 if titleRight { Spacer() }
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: titleRight ? .trailing : .leading, spacing: 2) {
                     Text("Usage").font(Brand.title(26)).foregroundStyle(Brand.ink)
-                    if let plan = data.plan {
+                    if let plan = data.planUnderTitle {
                         Text(plan).font(Brand.sans(13)).foregroundStyle(Brand.muted)
                     }
                 }
@@ -298,7 +302,10 @@ struct ParadoxPopoverContent: View {
                 centredDetails.padding(.top, 30)
             } else {
             HStack(alignment: .center, spacing: 28) {
+                VStack(spacing: 14) {
                 GaugeView(percent: data.percent, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED")
+                    if let plan = data.planUnderWheel { planCaption(plan) }
+                }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 0) {
                     if data.weekOut {
@@ -448,6 +455,10 @@ struct ParadoxPopoverContent: View {
         }
     }
 
+    private func planCaption(_ plan: String) -> some View {
+        Text(plan).font(Brand.sans(13)).foregroundStyle(Brand.muted)
+    }
+
     private var settingsAndQuit: some View {
         // Centred spells it out: "Settings  Quit".
         PopoverControls(style: variant == .centredStack || variant == .centredColumns ? .words : Brand.controlsStyle,
@@ -459,6 +470,7 @@ struct ParadoxPopoverContent: View {
     private var centredDetails: some View {
         VStack(spacing: 0) {
             GaugeView(percent: data.percent, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED")
+            if let plan = data.planUnderWheel { planCaption(plan).padding(.top, 14) }
             if variant == .centredStack {
                 VStack(spacing: 0) {
                     sessionBlock(alignment: .center)
@@ -674,7 +686,8 @@ struct ParadoxPopover: View {
             weekOnly: weekOnly,
             weekResets: monitor.weeklyResetText,
             weekResetsIn: monitor.syncState.weeklyResetsAt.map(durationUntil),
-            weekOut: weekOut
+            weekOut: weekOut,
+            planPosition: monitor.settings.planPosition
         )
     }
 
@@ -830,6 +843,10 @@ func renderParadoxMockups(to folder: String) {
     ultra.burnAt = "Sat 18:40"; ultra.resets = nil; ultra.credits = nil
     save(ParadoxPopoverContent(data: ultra, variant: .classicRight), as: "plan-ultra", in: dir)
     save(ParadoxPopoverContent(data: ultra, variant: .centredStack), as: "plan-ultra-centred", in: dir)
+    ultra.planPosition = .underWheel
+    save(ParadoxPopoverContent(data: ultra, variant: .classicRight), as: "plan-ultra-under-wheel", in: dir)
+    save(ParadoxPopoverContent(data: ultra, variant: .centredStack), as: "plan-ultra-centred-under-wheel", in: dir)
+    ultra.planPosition = .underTitle
     // Out for the week: the wheel says when it resets, never 0%.
     var weekOut = ultra
     weekOut.weekOut = true; weekOut.percent = 100; weekOut.weekly = 100; weekOut.burnAt = nil
