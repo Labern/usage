@@ -99,7 +99,7 @@ struct AppBackground: View {
     }
 }
 
-/// Where the popover names the plan ("Ultra", "Max 20x"): under the word
+/// Where the popover names the plan ("Ultra", "Max"): under the word
 /// Usage, under the wheel, or nowhere. Settings › Appearance › Plan.
 enum PlanPosition: String, Codable, CaseIterable {
     case underTitle, underWheel, off

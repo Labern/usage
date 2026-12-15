@@ -583,23 +583,24 @@ final class RecentBurnTests: XCTestCase {
 
 final class PlanTests: XCTestCase {
 
-    func testMax20x_fromOrganizationRecord() {
+    func testUltra_fromOrganizationRecord() {
         let org: [String: Any] = ["rate_limit_tier": "default_claude_max_20x",
                                   "analytics_subscription_plan": "claude_max 20x",
                                   "capabilities": ["chat", "claude_max"]]
         let plan = parsePlan(organization: org)
-        XCTAssertEqual(plan?.name, "Max 20x")
+        XCTAssertEqual(plan?.name, "Ultra")   // Claude's own app calls max_20x Ultra
         XCTAssertEqual(plan?.hasSessionLimit, true)
     }
 
-    func testUltra_hasNoSession() {
+    func testPlanName_neverDecidesSessions() {
+        // Ultra has a five-hour session; only the usage response can say a plan has none.
         let plan = parsePlan(organization: ["rate_limit_tier": "default_claude_ultra", "capabilities": ["chat"]])
         XCTAssertEqual(plan?.name, "Ultra")
-        XCTAssertEqual(plan?.hasSessionLimit, false)
+        XCTAssertEqual(plan?.hasSessionLimit, true)
     }
 
     func testOtherPlans() {
-        XCTAssertEqual(planName(from: "default_claude_max_5x"), "Max 5x")
+        XCTAssertEqual(planName(from: "default_claude_max_5x"), "Max")
         XCTAssertEqual(planName(from: "default_claude_pro"), "Pro")
         XCTAssertEqual(planName(from: "chat claude_pro"), "Pro")
         XCTAssertEqual(planName(from: "claude_team"), "Team")
@@ -612,7 +613,7 @@ final class PlanTests: XCTestCase {
 
     func testPlanFromUsageTierStamp() {
         let json: [String: Any] = ["cedar_ember": ["event_props": ["tier": "claude_max_20x"]]]
-        XCTAssertEqual(parsePlan(usage: json)?.name, "Max 20x")
+        XCTAssertEqual(parsePlan(usage: json)?.name, "Ultra")
     }
 
     func testUsageHasSession() {

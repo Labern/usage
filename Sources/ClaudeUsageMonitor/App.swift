@@ -49,10 +49,11 @@ struct SyncState: Codable {
     /// % of that model's own weekly allowance used, same semantics as weeklyPercent.
     var topModelPercent: Double?
     var topModelName: String?
+    var topModelResetsAt: Date?
     var lastFetchAt: Date?
     var lastFetchFailed: Bool = false
     var hasConnectedOnce: Bool = false
-    /// The user's plan (Ultra, Max 20x, Pro…), from claude.ai's organisation record.
+    /// The user's plan (Ultra, Max, Pro…), from claude.ai's organisation record.
     var plan: ClaudePlan?
     var planFetchedAt: Date?
     /// Whether the last usage response carried a five-hour session at all.
@@ -204,6 +205,26 @@ final class UsageMonitor: ObservableObject {
         return resets > Date()
     }
 
+    /// claude.ai says the five-hour session is used up, whether or not Claude Code has said so.
+    var sessionExhausted: Bool {
+        guard hasSession, let percent = syncState.sessionPercent, percent >= 100,
+              let resets = syncState.sessionResetsAt else { return false }
+        return resets > Date()
+    }
+
+    /// The top model's own weekly allowance (Fable) is used up. Other models still work,
+    /// so this is a line of its own, not the out-of-usage bar.
+    var topModelExhausted: Bool {
+        guard let percent = syncState.topModelPercent, percent >= 100 else { return false }
+        return syncState.topModelResetsAt.map { $0 > Date() } ?? true
+    }
+
+    /// When the spent top-model allowance comes back ("Mon 11:00"); "" if claude.ai didn't say.
+    var topModelOutText: String? {
+        guard topModelExhausted else { return nil }
+        return syncState.topModelResetsAt.map { resetMomentText($0) } ?? ""
+    }
+
     /// "Mon 11:00" (or just "11:00" when it's today).
     var weeklyResetText: String? {
         syncState.weeklyResetsAt.map { resetMomentText($0) }
@@ -231,14 +252,18 @@ final class UsageMonitor: ObservableObject {
         if settings.showLastTurn, let impact = lastTurnPercentImpact {
             segments.append(String(format: "+%.2f%% last turn", impact))
         }
-        if let limit = activeLimit {
+        if activeLimit != nil || sessionExhausted {
             // Out of usage: say so, in place of the next-session time.
-            let resets = limit.resetsAt ?? syncState.sessionResetsAt
+            let resets = activeLimit?.resetsAt ?? syncState.sessionResetsAt
             segments.append(resets.map { "Out until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Out of usage")
         } else if settings.showNextSession, !hasSession, let week = weeklyResetText {
             segments.append("Week resets \(week)")
         } else if settings.showNextSession, let resets = syncState.sessionResetsAt {
             segments.append("New session at \(resets.formatted(date: .omitted, time: .shortened))")
+        }
+        if topModelExhausted, let name = syncState.topModelName {
+            // Fable's own week is spent: worth knowing before you pick it.
+            segments.append(syncState.topModelResetsAt.map { "\(name) out until \(resetMomentText($0))" } ?? "\(name) out")
         }
         if segments.isEmpty && !settings.showPieIcon {
             segments.append(String(format: "%.0f%%", estimatedPercent))
@@ -414,6 +439,7 @@ final class UsageMonitor: ObservableObject {
         var newWeeklyResets: Date?
         var newTopModelPercent: Double?
         var newTopModelName: String?
+        var newTopModelResets: Date?
 
         // Sentinel: the fields the headline number comes from. If they go, the API changed under us.
         let five = json["five_hour"] as? [String: Any], seven = json["seven_day"] as? [String: Any]
@@ -440,6 +466,7 @@ final class UsageMonitor: ObservableObject {
         if let limits = json["limits"] as? [[String: Any]] {
             for limit in limits where (limit["kind"] as? String) == "weekly_scoped" {
                 newTopModelPercent = (limit["percent"] as? NSNumber)?.doubleValue
+                if let r = limit["resets_at"] as? String { newTopModelResets = UsageAPI.parseDate(r) }
                 if let scope = limit["scope"] as? [String: Any],
                    let model = scope["model"] as? [String: Any] {
                     newTopModelName = model["display_name"] as? String
@@ -449,7 +476,13 @@ final class UsageMonitor: ObservableObject {
         }
 
         syncState.sessionLimitPresent = usageHasSession(json)
-        if syncState.plan == nil, let stamped = parsePlan(usage: json) { syncState.plan = stamped }
+        // Every usage response carries the plan's tier: a change of plan shows within
+        // a minute, and the organisation record is read again at once to confirm it.
+        if let stamped = parsePlan(usage: json), stamped.name != syncState.plan?.name {
+            if syncState.plan != nil { FetchLog.append(["ok": true, "plan": stamped.name, "tier": stamped.tier, "from": "usage"]) }
+            syncState.plan = stamped
+            syncState.planFetchedAt = nil
+        }
 
         // A plan without a session (Ultra) has only the week to show.
         if newSessionPercent == nil, !hasSession, let weekly = newWeeklyPercent {
@@ -459,6 +492,8 @@ final class UsageMonitor: ObservableObject {
             syncState.weeklyResetsAt = newWeeklyResets
             syncState.topModelPercent = newTopModelPercent
             syncState.topModelName = newTopModelName
+        syncState.topModelResetsAt = newTopModelResets
+            syncState.topModelResetsAt = newTopModelResets
             syncState.accumulatedWeightedCost = 0
             syncState.lastFetchAt = Date()
             syncState.lastFetchFailed = false
@@ -505,6 +540,7 @@ final class UsageMonitor: ObservableObject {
         syncState.weeklyResetsAt = newWeeklyResets
         syncState.topModelPercent = newTopModelPercent
         syncState.topModelName = newTopModelName
+        syncState.topModelResetsAt = newTopModelResets
         syncState.lastFetchAt = Date()
         syncState.lastFetchFailed = false
         syncState.hasConnectedOnce = true
