@@ -52,6 +52,11 @@ struct SyncState: Codable {
     var lastFetchAt: Date?
     var lastFetchFailed: Bool = false
     var hasConnectedOnce: Bool = false
+    /// The user's plan (Ultra, Max 20x, Pro…), from claude.ai's organisation record.
+    var plan: ClaudePlan?
+    var planFetchedAt: Date?
+    /// Whether the last usage response carried a five-hour session at all.
+    var sessionLimitPresent: Bool?
     /// Learned ratio: (API % delta) / (sum of turn weightedCosts since last delta).
     /// nil until the API has ticked at least once while the app was running.
     var calibrationFactor: Double?
@@ -176,8 +181,32 @@ final class UsageMonitor: ObservableObject {
     /// percent from claude.ai, not an estimate.
     /// The session's figure; 0 once its window has ended, without waiting for the next fetch.
     var estimatedPercent: Double {
+        if weeklyExhausted { return 100 }
+        if !hasSession {
+            if let resets = syncState.weeklyResetsAt, resets <= Date() { return 0 }
+            return syncState.weeklyPercent ?? 0
+        }
         if let resets = syncState.sessionResetsAt, resets <= Date() { return 0 }
         return syncState.sessionPercent ?? 0
+    }
+
+    /// Does this plan have a five-hour session? Ultra doesn't; nor does any
+    /// plan whose usage response stops carrying one. Unknown counts as yes.
+    var hasSession: Bool {
+        syncState.plan?.hasSessionLimit != false && syncState.sessionLimitPresent != false
+    }
+
+    /// The weekly limit is used up and hasn't reset yet. Then the headline is
+    /// when it resets, never a 0% that would read as "nothing used".
+    var weeklyExhausted: Bool {
+        guard let weekly = syncState.weeklyPercent, weekly >= 100,
+              let resets = syncState.weeklyResetsAt else { return false }
+        return resets > Date()
+    }
+
+    /// "Mon 11:00" (or just "11:00" when it's today).
+    var weeklyResetText: String? {
+        syncState.weeklyResetsAt.map { resetMomentText($0) }
     }
 
     var isConnected: Bool { syncState.hasConnectedOnce }
@@ -191,6 +220,11 @@ final class UsageMonitor: ObservableObject {
     /// The pie icon (if enabled) is composed alongside this in MenuBarLabelView.
     var menuBarText: String {
         var segments: [String] = []
+        if weeklyExhausted {
+            // Out for the week: the reset is the only figure that means anything.
+            segments.append(weeklyResetText.map { "Resets \($0)" } ?? "Out for the week")
+            return segments.joined(separator: menuBarSeparator(settings.separatorStyle))
+        }
         if settings.showPercent {
             segments.append(String(format: "%.0f%%", estimatedPercent))
         }
@@ -201,6 +235,8 @@ final class UsageMonitor: ObservableObject {
             // Out of usage: say so, in place of the next-session time.
             let resets = limit.resetsAt ?? syncState.sessionResetsAt
             segments.append(resets.map { "Out until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Out of usage")
+        } else if settings.showNextSession, !hasSession, let week = weeklyResetText {
+            segments.append("Week resets \(week)")
         } else if settings.showNextSession, let resets = syncState.sessionResetsAt {
             segments.append("New session at \(resets.formatted(date: .omitted, time: .shortened))")
         }
@@ -216,7 +252,10 @@ final class UsageMonitor: ObservableObject {
         var dict: [String: Any] = [
             "percent": estimatedPercent,
             "turnCount": turnCount,
+            "hasSession": hasSession,
         ]
+        if let plan = syncState.plan { dict["plan"] = plan.name }
+        if weeklyExhausted, let week = weeklyResetText { dict["weeklyResets"] = week }
         if let weekly = syncState.weeklyPercent { dict["weeklyPercent"] = weekly }
         if let turn = lastTurn {
             dict["lastTurnModel"] = turn.model.replacingOccurrences(of: "claude-", with: "")
@@ -339,7 +378,31 @@ final class UsageMonitor: ObservableObject {
                 case .success(let json):
                     Sentinel.fine("usage-api-status")
                     self.applyUsageJSON(json)
+                    self.refreshPlanIfDue()
                 }
+            }
+        }
+    }
+
+    /// The plan changes rarely: read it at most every ten minutes.
+    private func refreshPlanIfDue() {
+        if let at = syncState.planFetchedAt, Date().timeIntervalSince(at) < 600 { return }
+        UsageAPI.fetchOrganizationJSON { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.syncState.planFetchedAt = Date()
+                if case .success(let org) = result {
+                    if let plan = parsePlan(organization: org) {
+                        if plan != self.syncState.plan {
+                            FetchLog.append(["ok": true, "plan": plan.name, "tier": plan.tier])
+                        }
+                        self.syncState.plan = plan
+                        Sentinel.fine("usage-api-plan")
+                    } else {
+                        Sentinel.report("usage-api-plan", detail: "no recognisable plan in rate_limit_tier \(org["rate_limit_tier"] ?? "nil")")
+                    }
+                }
+                saveSyncState(self.syncState)
             }
         }
     }
@@ -354,7 +417,8 @@ final class UsageMonitor: ObservableObject {
 
         // Sentinel: the fields the headline number comes from. If they go, the API changed under us.
         let five = json["five_hour"] as? [String: Any], seven = json["seven_day"] as? [String: Any]
-        if five?["utilization"] == nil || seven?["utilization"] == nil {
+        // No five-hour block is a plan without sessions (Ultra), not a broken API.
+        if seven?["utilization"] == nil || (five?["utilization"] == nil && usageHasSession(json)) {
             Sentinel.report("usage-api-shape", detail: "top-level keys: " + json.keys.sorted().joined(separator: ", "))
         }
         if let fiveHour = json["five_hour"] as? [String: Any] {
@@ -382,6 +446,26 @@ final class UsageMonitor: ObservableObject {
                 }
                 break
             }
+        }
+
+        syncState.sessionLimitPresent = usageHasSession(json)
+        if syncState.plan == nil, let stamped = parsePlan(usage: json) { syncState.plan = stamped }
+
+        // A plan without a session (Ultra) has only the week to show.
+        if newSessionPercent == nil, !hasSession, let weekly = newWeeklyPercent {
+            syncState.sessionPercent = nil
+            syncState.sessionResetsAt = nil
+            syncState.weeklyPercent = weekly
+            syncState.weeklyResetsAt = newWeeklyResets
+            syncState.topModelPercent = newTopModelPercent
+            syncState.topModelName = newTopModelName
+            syncState.accumulatedWeightedCost = 0
+            syncState.lastFetchAt = Date()
+            syncState.lastFetchFailed = false
+            syncState.hasConnectedOnce = true
+            saveSyncState(syncState)
+            statusMessage = "Auto-synced from your account."
+            return
         }
 
         guard let sessionPercent = newSessionPercent else {
@@ -605,6 +689,10 @@ final class UsageMonitor: ObservableObject {
 
 struct GaugeView: View {
     let percent: Double
+    /// When set, the wheel says this instead of the percentage: the week's
+    /// reset time once the weekly limit is used up ("Mon 11:00").
+    var resets: String? = nil
+    var label: String = "USED"
     var body: some View {
         ZStack {
             Circle()
@@ -621,10 +709,18 @@ struct GaugeView: View {
                 .rotationEffect(.degrees(-90))
                 .animation(.spring(response: 0.6, dampingFraction: 0.8), value: percent)
             VStack(spacing: 2) {
-                Text(String(format: "%.0f", percent) + "%")
-                    .font(.system(size: 38, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.white)
-                Text("USED")
+                if let resets {
+                    Text(resets)
+                        .font(.system(size: 25, weight: .bold)).monospacedDigit()
+                        .foregroundStyle(.white)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .padding(.horizontal, 18)
+                } else {
+                    Text(String(format: "%.0f", percent) + "%")
+                        .font(.system(size: 38, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.white)
+                }
+                Text(resets != nil ? "RESETS" : label)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.5))
             }
@@ -656,6 +752,10 @@ func durationUntil(_ date: Date) -> String {
     if mins < 60 { return "\(mins) min" }
     let hrs = mins / 60
     let rem = mins % 60
+    if hrs >= 24 {   // a weekly reset: days and hours, not "137h 20m"
+        let days = hrs / 24, h = hrs % 24
+        return h == 0 ? "\(days)d" : "\(days)d \(h)h"
+    }
     if rem == 0 { return "\(hrs)h" }
     return "\(hrs)h \(rem)m"
 }
@@ -1229,7 +1329,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // any item that would overlap, silently. Shrink to just the pie, or the bare
         // percentage, until the full title fits again.
         if updateCrowded(fullTitleWidth: title.size().width) {
-            let short = image == nil ? "\(Int(sharedMonitor.estimatedPercent.rounded()))%" : ""
+            let short = image != nil ? "" : sharedMonitor.weeklyExhausted
+                ? (sharedMonitor.weeklyResetText ?? "Out")
+                : "\(Int(sharedMonitor.estimatedPercent.rounded()))%"
             let key = "crowded|\(short)"
             if key != lastTitleKey { lastTitleKey = key; button.title = short }
         } else {

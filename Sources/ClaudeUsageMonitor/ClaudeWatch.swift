@@ -41,7 +41,12 @@ extension UsageMonitor {
     }
 
     var limitNotice: LimitNoticeData? {
-        guard let event = activeLimit else { return nil }
+        guard let event = activeLimit else {
+            // claude.ai says the week is used up, whether or not Claude Code has said so yet.
+            guard weeklyExhausted, let resets = syncState.weeklyResetsAt else { return nil }
+            return LimitNoticeData(newSession: weeklyResetText, refillIn: durationUntil(resets),
+                                   wrapping: false, resets: limitResets?.total)
+        }
         let resets = event.resetsAt
             ?? (limitTypeName(event.limitType) == "weekly" ? syncState.weeklyResetsAt : syncState.sessionResetsAt)
         let time = resets.map { date in

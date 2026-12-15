@@ -114,6 +114,15 @@ struct ParadoxPopoverData {
     /// No session running: the last one ended and claude.ai starts the next
     /// with your next message. The 0% is real, so say why it's 0.
     var noSession = false
+    /// The plan's name, beside the title ("Ultra", "Max 20x").
+    var plan: String? = nil
+    /// The plan has no five-hour session (Ultra): the wheel is the week.
+    var weekOnly = false
+    /// When the week resets ("Mon 11:00") and how long until then.
+    var weekResets: String? = nil
+    var weekResetsIn: String? = nil
+    /// The weekly limit is used up: the wheel says when it resets, not 0%.
+    var weekOut = false
 
     static let sample = ParadoxPopoverData(
         percent: 91,
@@ -270,7 +279,12 @@ struct ParadoxPopoverContent: View {
                 // Centred layouts set the title on the right.
                 let titleRight = variant == .centredStack || variant == .centredColumns
                 if titleRight { Spacer() }
-                Text("Usage").font(Brand.title(26)).foregroundStyle(Brand.ink)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("Usage").font(Brand.title(26)).foregroundStyle(Brand.ink)
+                    if let plan = data.plan {
+                        Text(plan).font(Brand.sans(13)).foregroundStyle(Brand.muted)
+                    }
+                }
                 if variant == .classicTitle {
                     settingsAndQuit.padding(.leading, 4)
                 }
@@ -284,10 +298,33 @@ struct ParadoxPopoverContent: View {
                 centredDetails.padding(.top, 30)
             } else {
             HStack(alignment: .center, spacing: 28) {
-                GaugeView(percent: data.percent)
+                GaugeView(percent: data.percent, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED")
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 0) {
-                    if data.noSession {
+                    if data.weekOut {
+                        // The wheel already says when: here, only what happened and how long.
+                        Text("Weekly limit reached").font(Brand.sans(13)).foregroundStyle(Brand.muted).fixedSize()
+                        if let until = data.weekResetsIn {
+                            Text(until).font(Brand.sans(22)).monospacedDigit().foregroundStyle(Brand.ink)
+                                .padding(.top, 5)
+                        }
+                    } else if data.weekOnly, let time = data.weekResets {
+                        Text("Week resets").font(Brand.sans(13)).foregroundStyle(Brand.muted)
+                            .fixedSize()
+                        Text(time).font(Brand.sans(22)).monospacedDigit().foregroundStyle(Brand.ink)
+                            .padding(.top, 5)
+                        if let until = data.weekResetsIn {
+                            fact("In", until).padding(.top, 5)
+                        }
+                        if let burnAt = data.burnAt, data.weekOnly {
+                            VStack(alignment: .trailing, spacing: 3) {
+                                Text("Predicted token burn at").font(Brand.sans(13)).foregroundStyle(Brand.muted)
+                                Text(burnAt).font(Brand.sans(13)).monospacedDigit().foregroundStyle(Brand.ink)
+                            }
+                            .fixedSize()
+                            .padding(.top, 12)
+                        }
+                    } else if data.noSession {
                         Text("No session running").font(Brand.sans(13)).foregroundStyle(Brand.muted)
                         Text("Starts with your next message").font(Brand.sans(13)).foregroundStyle(Brand.ink)
                             .fixedSize().padding(.top, 5)
@@ -307,7 +344,7 @@ struct ParadoxPopoverContent: View {
                             .padding(.top, 12)
                         }
                     }
-                    if let weekly = data.weekly {
+                    if let weekly = data.weekly, !data.weekOnly, !data.weekOut {
                         fact("Weekly", String(format: "%.0f%%", weekly)).padding(.top, 20)
                     }
                     if let top = data.top {
@@ -421,7 +458,7 @@ struct ParadoxPopoverContent: View {
     /// layout: centred in one stack, or in two columns.
     private var centredDetails: some View {
         VStack(spacing: 0) {
-            GaugeView(percent: data.percent)
+            GaugeView(percent: data.percent, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED")
             if variant == .centredStack {
                 VStack(spacing: 0) {
                     sessionBlock(alignment: .center)
@@ -443,7 +480,14 @@ struct ParadoxPopoverContent: View {
 
     @ViewBuilder
     private func sessionBlock(alignment: HorizontalAlignment) -> some View {
-        if data.noSession {
+        if data.weekOut || data.weekOnly, let time = data.weekResets {
+            VStack(alignment: alignment, spacing: 5) {
+                Text(data.weekOut ? "Weekly limit reached" : "Week resets").font(Brand.sans(13)).foregroundStyle(Brand.muted)
+                if !data.weekOut { Text(time).font(Brand.sans(22)).monospacedDigit().foregroundStyle(Brand.ink) }
+                if let until = data.weekResetsIn { fact("In", until) }
+                if data.weekOnly, let burnAt = data.burnAt { fact("Predicted token burn at", burnAt).padding(.top, 7) }
+            }
+        } else if data.noSession {
             VStack(alignment: alignment, spacing: 5) {
                 Text("No session running").font(Brand.sans(13)).foregroundStyle(Brand.muted)
                 Text("Starts with your next message").font(Brand.sans(13)).foregroundStyle(Brand.ink)
@@ -465,7 +509,7 @@ struct ParadoxPopoverContent: View {
     /// percentages a right edge, whatever the block's position.
     private func weekBlock(alignment: HorizontalAlignment) -> some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 7) {
-            if let weekly = data.weekly { weekRow("Weekly", weekly) }
+            if let weekly = data.weekly, !data.weekOnly, !data.weekOut { weekRow("Weekly", weekly) }
             if let top = data.top { weekRow("Top Model", top) }
             if let resets = data.resets { textRow("Reset Tokens", "\(resets)").help(data.resetsDetail ?? "") }
             if let credits = data.credits { textRow("Credits", credits) }
@@ -489,7 +533,7 @@ struct ParadoxPopoverContent: View {
 
     private var centred: some View {
         VStack(spacing: 0) {
-            GaugeView(percent: data.percent).padding(.top, 12)
+            GaugeView(percent: data.percent, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED").padding(.top, 12)
             if data.newSession != nil { sessionLine.padding(.top, 26) }
             if let weeklyLine { weeklyLine.padding(.top, 7) }
             connect
@@ -518,7 +562,7 @@ struct ParadoxPopoverContent: View {
     private var split: some View {
         VStack(spacing: 0) {
             HStack(spacing: 28) {
-                GaugeView(percent: data.percent)
+                GaugeView(percent: data.percent, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED")
                 VStack(alignment: .leading, spacing: 8) {
                     if let time = data.newSession {
                         Text("New session").font(Brand.sans(12)).foregroundStyle(Brand.muted)
@@ -555,7 +599,7 @@ struct ParadoxPopoverContent: View {
 
     private var bare: some View {
         VStack(spacing: 0) {
-            GaugeView(percent: data.percent).padding(.top, 12)
+            GaugeView(percent: data.percent, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED").padding(.top, 12)
             if data.newSession != nil { sessionLine.padding(.top, 26) }
             connect
             if !data.turns.isEmpty {
@@ -586,17 +630,23 @@ struct ParadoxPopover: View {
         let newest = monitor.recentTurns.first?.id
         // Out of usage (100%, or Claude Code says so): no prediction. The estimate
         // would return "now", a time that changes every second; the white bar says it.
-        let out = (monitor.syncState.sessionPercent ?? 0) >= 100 || monitor.activeLimit != nil
+        let weekOut = monitor.weeklyExhausted
+        let weekOnly = !monitor.hasSession
+        let out = (monitor.hasSession && (monitor.syncState.sessionPercent ?? 0) >= 100) || monitor.activeLimit != nil || weekOut
         let burn = monitor.settings.showBurn && !out
             // At this session's pace, always a time: hidden when it fell after the
             // reset, which read as broken (Labern, 2026-12-08: "burn broken again").
-            ? sessionRunOutEstimate(percent: monitor.syncState.sessionPercent,
-                                    resetsAt: monitor.syncState.sessionResetsAt, capAtReset: false)
+            ? (weekOnly
+                ? sessionRunOutEstimate(percent: monitor.syncState.weeklyPercent,
+                                        resetsAt: monitor.syncState.weeklyResetsAt, capAtReset: false,
+                                        windowLength: 7 * 86_400)
+                : sessionRunOutEstimate(percent: monitor.syncState.sessionPercent,
+                                        resetsAt: monitor.syncState.sessionResetsAt, capAtReset: false))
             : nil
         return ParadoxPopoverData(
             percent: monitor.estimatedPercent,
-            newSession: monitor.syncState.sessionResetsAt?.formatted(date: .omitted, time: .shortened),
-            sessionIn: monitor.syncState.sessionResetsAt.map(durationUntil),
+            newSession: weekOnly ? nil : monitor.syncState.sessionResetsAt?.formatted(date: .omitted, time: .shortened),
+            sessionIn: weekOnly ? nil : monitor.syncState.sessionResetsAt.map(durationUntil),
             // Model Usage can be hidden only in Centred; Standard always shows it.
             weekly: showModelUsage ? monitor.syncState.weeklyPercent : nil,
             top: showModelUsage ? monitor.syncState.topModelPercent : nil,
@@ -618,8 +668,13 @@ struct ParadoxPopover: View {
             resets: monitor.settings.showResets ? monitor.limitResets.flatMap { $0.total > 0 ? $0.total : nil } : nil,
             resetsDetail: monitor.limitResets.map { resetsDescription($0, topModel: monitor.syncState.topModelName) },
             credits: monitor.settings.showCredits ? monitor.credits?.summary : nil,
-            noSession: monitor.isConnected && !monitor.syncState.lastFetchFailed && !out
-                && (monitor.syncState.sessionResetsAt.map { $0 <= monitor.now } ?? true)
+            noSession: monitor.isConnected && !monitor.syncState.lastFetchFailed && !out && !weekOnly
+                && (monitor.syncState.sessionResetsAt.map { $0 <= monitor.now } ?? true),
+            plan: monitor.syncState.plan?.name,
+            weekOnly: weekOnly,
+            weekResets: monitor.weeklyResetText,
+            weekResetsIn: monitor.syncState.weeklyResetsAt.map(durationUntil),
+            weekOut: weekOut
         )
     }
 
@@ -768,6 +823,25 @@ func renderParadoxMockups(to folder: String) {
     idle.weekly = 7; idle.top = 8; idle.resets = nil; idle.credits = nil
     save(ParadoxPopoverContent(data: idle, variant: .classicRight), as: "no-session-classic", in: dir)
     save(ParadoxPopoverContent(data: idle, variant: .centredStack), as: "no-session-centred", in: dir)
+    // Ultra: no five-hour session, the wheel is the week.
+    var ultra = ParadoxPopoverData.sample
+    ultra.plan = "Ultra"; ultra.weekOnly = true; ultra.percent = 34; ultra.weekly = 34
+    ultra.newSession = nil; ultra.sessionIn = nil; ultra.weekResets = "Mon 11:00"; ultra.weekResetsIn = "6d 17h"
+    ultra.burnAt = "Sat 18:40"; ultra.resets = nil; ultra.credits = nil
+    save(ParadoxPopoverContent(data: ultra, variant: .classicRight), as: "plan-ultra", in: dir)
+    save(ParadoxPopoverContent(data: ultra, variant: .centredStack), as: "plan-ultra-centred", in: dir)
+    // Out for the week: the wheel says when it resets, never 0%.
+    var weekOut = ultra
+    weekOut.weekOut = true; weekOut.percent = 100; weekOut.weekly = 100; weekOut.burnAt = nil
+    weekOut.weekResetsIn = "2d 4h"
+    weekOut.limit = LimitNoticeData(newSession: "Mon 11:00", refillIn: "2d 4h", wrapping: false)
+    save(ParadoxPopoverContent(data: weekOut, variant: .classicRight), as: "plan-week-out", in: dir)
+    var maxOut = weekOut
+    maxOut.plan = "Max 20x"; maxOut.weekOnly = false
+    save(ParadoxPopoverContent(data: maxOut, variant: .classicRight), as: "plan-max-week-out", in: dir)
+    var maxLive = live
+    maxLive.plan = "Max 20x"; maxLive.burnAt = "02:17"
+    save(ParadoxPopoverContent(data: maxLive, variant: .classicRight), as: "plan-max", in: dir)
     var calm = ParadoxPopoverData.sample
     calm.burnAt = "21:40"
     save(ParadoxPopoverContent(data: calm, variant: .centredStack), as: "centred-burn-after-reset", in: dir)

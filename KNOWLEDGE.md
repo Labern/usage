@@ -287,3 +287,20 @@ Measured before → after on 730 MB of transcripts (67 files):
 
 ## Ideas for later
 - **Tell me when to /compact** (Labern, 2026-12-05: "I keep running out and no one is telling me to /compact"). Usage already reads every transcript: it could see a conversation's context growing (input + cache tokens per turn) and say "This chat would save tokens with /compact" in the popover or as a notification, per session. Not built yet.
+
+## Plans: Ultra, Max, Pro (2026-12-15)
+- The plan comes from `GET /api/organizations/{org}` (same saved cookies as usage): `rate_limit_tier`
+  ("default_claude_max_20x"), `analytics_subscription_plan` ("claude_max 20x"), `capabilities`. Fallback:
+  the usage response's `cedar_ember.event_props.tier`. Parsed by `UsageCore/Plan.swift`; read at most every
+  10 min (`refreshPlanIfDue`), stored in state.json as `plan`. Sentinel key `usage-api-plan`.
+- Labern upgraded to Ultra on 2026-12-15 (~17:27Z: every limit reset at once, new weekly reset Mon 11:00,
+  next charge 2027-01-15). But claude.ai still reported Max 20x and a live five-hour session (ticking 0→2%)
+  afterwards. The app follows the server: any tier containing "ultra" → name "Ultra", no session.
+- No-session plan (`hasSession` false: plan says so, or the usage response has no `five_hour`/session limit):
+  the wheel and menu bar show the weekly %, labelled THIS WEEK; the column says "Week resets Mon 11:00";
+  burn prediction runs over a 7-day window.
+- Weekly used up (`weeklyExhausted`: weekly ≥ 100 and reset in the future): the wheel says "Mon 11:00 /
+  RESETS", never 0%; the column says "Weekly limit reached" + time left; the menu bar says
+  "Resets Mon 11:00"; the white out-of-usage bar appears even without a Claude Code limit event.
+- `durationUntil` shows days past 24 h ("2d 4h").
+- Renders: `Usage --render <dir>` → `usage-plan-*.png`.

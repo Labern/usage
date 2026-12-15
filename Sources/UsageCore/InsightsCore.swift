@@ -67,9 +67,10 @@ public func humanizeProjectLabel(fromDirectoryName name: String) -> String {
 /// on track to make it to the reset without running out.
 /// `capAtReset`: nil when the projection lands after the session resets (you won't
 /// run out this session). Pass false to get the projected time regardless.
-public func sessionRunOutEstimate(percent: Double?, resetsAt: Date?, capAtReset: Bool = true) -> Date? {
+public func sessionRunOutEstimate(percent: Double?, resetsAt: Date?, capAtReset: Bool = true,
+                                  windowLength: TimeInterval = 5 * 3600) -> Date? {
     guard let percent = percent, percent > 0, let resetsAt = resetsAt else { return nil }
-    let sessionLength: TimeInterval = 5 * 3600
+    let sessionLength = windowLength   // 5 h for a session, 7 days for a plan that only has the week
     let sessionStart = resetsAt.addingTimeInterval(-sessionLength)
     let elapsed = Date().timeIntervalSince(sessionStart)
     guard elapsed > 1 else { return nil }

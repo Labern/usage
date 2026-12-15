@@ -578,3 +578,55 @@ final class RecentBurnTests: XCTestCase {
         XCTAssertEqual(t.timeIntervalSince(now), 50 * 60, accuracy: 1)
     }
 }
+
+// MARK: - Plans
+
+final class PlanTests: XCTestCase {
+
+    func testMax20x_fromOrganizationRecord() {
+        let org: [String: Any] = ["rate_limit_tier": "default_claude_max_20x",
+                                  "analytics_subscription_plan": "claude_max 20x",
+                                  "capabilities": ["chat", "claude_max"]]
+        let plan = parsePlan(organization: org)
+        XCTAssertEqual(plan?.name, "Max 20x")
+        XCTAssertEqual(plan?.hasSessionLimit, true)
+    }
+
+    func testUltra_hasNoSession() {
+        let plan = parsePlan(organization: ["rate_limit_tier": "default_claude_ultra", "capabilities": ["chat"]])
+        XCTAssertEqual(plan?.name, "Ultra")
+        XCTAssertEqual(plan?.hasSessionLimit, false)
+    }
+
+    func testOtherPlans() {
+        XCTAssertEqual(planName(from: "default_claude_max_5x"), "Max 5x")
+        XCTAssertEqual(planName(from: "default_claude_pro"), "Pro")
+        XCTAssertEqual(planName(from: "chat claude_pro"), "Pro")
+        XCTAssertEqual(planName(from: "claude_team"), "Team")
+        XCTAssertNil(planName(from: "chat"))
+    }
+
+    func testUnknownRecord_returnsNil() {
+        XCTAssertNil(parsePlan(organization: ["capabilities": ["chat"]]))
+    }
+
+    func testPlanFromUsageTierStamp() {
+        let json: [String: Any] = ["cedar_ember": ["event_props": ["tier": "claude_max_20x"]]]
+        XCTAssertEqual(parsePlan(usage: json)?.name, "Max 20x")
+    }
+
+    func testUsageHasSession() {
+        XCTAssertTrue(usageHasSession(["five_hour": ["utilization": 0]]))
+        XCTAssertTrue(usageHasSession(["five_hour": NSNull(), "limits": [["kind": "session"]]]))
+        XCTAssertFalse(usageHasSession(["five_hour": NSNull(), "limits": [["kind": "weekly_all"]]]))
+        XCTAssertFalse(usageHasSession([:]))
+    }
+
+    func testResetMoment_todayIsTimeOnly_laterHasDay() {
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+        let later = now.addingTimeInterval(3 * 86_400)
+        XCTAssertFalse(resetMomentText(now.addingTimeInterval(60), now: now).isEmpty)
+        let weekday = later.formatted(.dateTime.weekday(.abbreviated))
+        XCTAssertTrue(resetMomentText(later, now: now).contains(weekday))
+    }
+}
