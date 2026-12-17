@@ -666,3 +666,53 @@ final class PlanTests: XCTestCase {
         XCTAssertTrue(resetMomentText(later, now: now).contains(weekday))
     }
 }
+
+// MARK: - Work done outside this Mac's transcripts (shapes from the live response, 2026-12-17)
+
+final class ElsewhereUseTests: XCTestCase {
+    private let now = parseUsageDate("2026-12-17T13:00:00.000Z")!
+    private func shares(_ code: Double, _ chat: Double, _ cowork: Double) -> [WeekShare] {
+        [WeekShare(key: "claude_code", name: "Claude Code", percent: code), WeekShare(key: "chat", name: "Chats", percent: chat),
+         WeekShare(key: "cowork", name: "Cowork", percent: cowork)]
+    }
+
+    func testParsesTheLiveShape() throws {
+        let text = #"{"seven_day":{"utilization":74,"utilization_precise":73.4},"seven_day_breakdown":{"rows":[{"key":"claude_code","display_name":"Claude Code","percent_of_limit":40,"percent":54},{"key":"chat","display_name":"Chats","percent_of_limit":10,"percent":14},{"key":"cowork","display_name":"Cowork","percent_of_limit":24,"percent":32}]}}"#
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        XCTAssertEqual(try XCTUnwrap(preciseWeeklyPercent(json)), 73.4, accuracy: 0.001)
+        XCTAssertEqual(parseWeekShares(json), shares(40, 10, 24))
+    }
+
+    func testARiseWithNoLocalTurns_isAllElsewhere() throws {
+        XCTAssertEqual(try XCTUnwrap(elsewherePercent(rise: 0.3, localCost: 0, factor: nil)), 0.3, accuracy: 0.001)
+    }
+
+    func testLocalTurnsAreTakenOff() throws {
+        XCTAssertNil(elsewherePercent(rise: 0.2, localCost: 2, factor: 0.1))
+        XCTAssertEqual(try XCTUnwrap(elsewherePercent(rise: 0.5, localCost: 2, factor: 0.1)), 0.3, accuracy: 0.001)
+        XCTAssertNil(elsewherePercent(rise: 0.5, localCost: 2, factor: nil))
+    }
+
+    func testNamedAfterTheRowThatMoved() {
+        XCTAssertEqual(elsewhereName(previous: shares(40, 10, 24), current: shares(40, 10, 25), hadLocalTurns: false), "Cowork")
+        XCTAssertNil(elsewhereName(previous: shares(40, 10, 24), current: shares(41, 10, 24), hadLocalTurns: true))
+        XCTAssertNil(elsewhereName(previous: shares(40, 10, 24), current: shares(40, 10, 24), hadLocalTurns: false))
+    }
+
+    func testOneStretchIsOneRow() {
+        var list = addingElsewhere(0.1, name: nil, at: now, to: [])
+        list = addingElsewhere(0.2, name: "Cowork", at: now.addingTimeInterval(60), to: list)
+        XCTAssertEqual(list.count, 1)
+        XCTAssertEqual(list[0].name, "Cowork")
+        XCTAssertEqual(list[0].percent, 0.3, accuracy: 0.001)
+        list = addingElsewhere(0.1, name: "Chats", at: now.addingTimeInterval(120), to: list)
+        list = addingElsewhere(0.1, name: "Chats", at: now.addingTimeInterval(3600), to: list)
+        XCTAssertEqual(list.map(\.name), ["Chats", "Chats", "Cowork"])
+    }
+
+    func testFactorLeansTowardsTheLowerReadings() throws {
+        XCTAssertEqual(learnedWeeklyFactor(previous: nil, rise: 0.2, localCost: 2), 0.1)
+        XCTAssertEqual(try XCTUnwrap(learnedWeeklyFactor(previous: 0.1, rise: 1, localCost: 2)), 0.12, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(learnedWeeklyFactor(previous: 0.1, rise: 0.1, localCost: 2)), 0.085, accuracy: 0.001)
+    }
+}

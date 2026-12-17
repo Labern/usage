@@ -64,6 +64,13 @@ struct SyncState: Codable {
     /// Running sum of turn weightedCosts since the last observed API tick.
     /// Persisted so a relaunch doesn't reset mid-window accumulation.
     var accumulatedWeightedCost: Double = 0
+    /// Plans without a session: the week to a tenth of a percent, the same ratio
+    /// learned against the week, claude.ai's split of the week at the last rise,
+    /// and the work done outside this Mac's transcripts (ElsewhereUse.swift).
+    var weeklyPrecise: Double?
+    var weeklyFactor: Double?
+    var weekShares: [WeekShare]?
+    var elsewhere: [ElsewhereUse]?
 
     static let empty = SyncState()
 }
@@ -257,13 +264,16 @@ final class UsageMonitor: ObservableObject {
             let resets = activeLimit?.resetsAt ?? (hasSession ? syncState.sessionResetsAt : syncState.weeklyResetsAt)
             segments.append(resets.map { "Out until \(resetMomentText($0))" } ?? "Out of usage")
         } else if settings.showNextSession, !hasSession, let week = weeklyResetText {
-            segments.append("Week resets \(week)")
+            segments.append("Resets \(week)")
         } else if settings.showNextSession, let resets = syncState.sessionResetsAt {
             segments.append("New session at \(resets.formatted(date: .omitted, time: .shortened))")
         }
         if topModelExhausted, let name = syncState.topModelName {
             // Fable's own week is spent: worth knowing before you pick it.
-            segments.append(syncState.topModelResetsAt.map { "\(name) out until \(resetMomentText($0))" } ?? "\(name) out")
+            // The day is said once: a longer title doesn't fit beside the notch and gets shrunk away.
+            let until = topModelOutText ?? ""
+            let alreadySaid = segments.contains { $0.hasSuffix(" " + until) }
+            segments.append(until.isEmpty || alreadySaid ? "\(name) out" : "\(name) out until \(until)")
         }
         if segments.isEmpty && !settings.showPieIcon {
             segments.append(String(format: "%.0f%%", estimatedPercent))
@@ -432,6 +442,35 @@ final class UsageMonitor: ObservableObject {
         }
     }
 
+    /// The week went up: how much was this Mac's own turns, and how much was chats,
+    /// cloud sessions or the phone? Called before the new figures are stored.
+    private func noteWeeklyRise(_ json: [String: Any], weekly: Double, resets: Date?) {
+        let precise = preciseWeeklyPercent(json) ?? weekly
+        let shares = parseWeekShares(json)
+        let rise = turnPercentImpact(previousPercent: syncState.weeklyPrecise, previousResetsAt: syncState.weeklyResetsAt,
+                                     newPercent: precise, newResetsAt: resets)
+        syncState.weeklyPrecise = precise
+        guard let rise else {   // a new week, or the first reading: nothing to compare with
+            syncState.weekShares = shares
+            syncState.accumulatedWeightedCost = 0
+            return
+        }
+        guard rise > 0.001 else { return }
+        let local = syncState.accumulatedWeightedCost
+        if let percent = elsewherePercent(rise: rise, localCost: local, factor: syncState.weeklyFactor) {
+            let name = elsewhereName(previous: syncState.weekShares ?? [], current: shares, hadLocalTurns: local > 0)
+            syncState.elsewhere = addingElsewhere(percent, name: name, at: Date(), to: syncState.elsewhere ?? [])
+        }
+        syncState.weeklyFactor = learnedWeeklyFactor(previous: syncState.weeklyFactor, rise: rise, localCost: local)
+        syncState.weekShares = shares
+        syncState.accumulatedWeightedCost = 0
+    }
+
+    /// What one unit of local cost is worth, against the limit the headline shows.
+    var impactFactor: Double? {
+        hasSession ? syncState.calibrationFactor : (syncState.weeklyFactor ?? syncState.calibrationFactor)
+    }
+
     private func applyUsageJSON(_ json: [String: Any]) {
         var newSessionPercent: Double?
         var newSessionResets: Date?
@@ -486,15 +525,14 @@ final class UsageMonitor: ObservableObject {
 
         // A plan without a session (Ultra) has only the week to show.
         if newSessionPercent == nil, !hasSession, let weekly = newWeeklyPercent {
+            noteWeeklyRise(json, weekly: weekly, resets: newWeeklyResets)
             syncState.sessionPercent = nil
             syncState.sessionResetsAt = nil
             syncState.weeklyPercent = weekly
             syncState.weeklyResetsAt = newWeeklyResets
             syncState.topModelPercent = newTopModelPercent
             syncState.topModelName = newTopModelName
-        syncState.topModelResetsAt = newTopModelResets
             syncState.topModelResetsAt = newTopModelResets
-            syncState.accumulatedWeightedCost = 0
             syncState.lastFetchAt = Date()
             syncState.lastFetchFailed = false
             syncState.hasConnectedOnce = true
@@ -712,7 +750,7 @@ final class UsageMonitor: ObservableObject {
             if let newest = turns.max(by: { $0.timestamp < $1.timestamp }),
                self.lastTurn == nil || newest.timestamp >= self.lastTurn!.timestamp {
                 self.lastTurn = newest
-                if let factor = self.syncState.calibrationFactor, factor > 0, newest.weightedCost > 0 {
+                if let factor = self.impactFactor, factor > 0, newest.weightedCost > 0 {
                     self.lastTurnPercentImpact = newest.weightedCost * factor
                 }
             }
@@ -1107,7 +1145,7 @@ struct MenuContentView: View {
                         ForEach(Array(monitor.recentTurns.prefix(minimalist ? 3 : 5))) { turn in
                             RecentTurnRow(
                                 turn: turn,
-                                calibrationFactor: monitor.syncState.calibrationFactor,
+                                calibrationFactor: monitor.impactFactor,
                                 isLatest: turn.id == monitor.recentTurns.first?.id,
                                 latestImpact: monitor.lastTurnPercentImpact,
                                 now: monitor.now
@@ -1366,9 +1404,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // any item that would overlap, silently. Shrink to just the pie, or the bare
         // percentage, until the full title fits again.
         if updateCrowded(fullTitleWidth: title.size().width) {
-            let short = image != nil ? "" : sharedMonitor.weeklyExhausted
+            let figure = sharedMonitor.weeklyExhausted
                 ? (sharedMonitor.weeklyResetText ?? "Out")
                 : "\(Int(sharedMonitor.estimatedPercent.rounded()))%"
+            // The figure stays beside the icon; only if even that can't be seen, the icon alone.
+            // (Half a second first: the item's frame is stale until the bar lays out again.)
+            if !lastTitleKey.hasPrefix("crowded|") { shrunkAt = Date() }
+            else if Date().timeIntervalSince(shrunkAt) > 0.5, let window = button.window,
+               !window.isVisible || hiddenAt(window.frame, window: window) { iconOnly = true }
+            let short = image == nil ? figure : iconOnly ? "" : " " + figure
             let key = "crowded|\(short)"
             if key != lastTitleKey { lastTitleKey = key; button.title = short }
         } else {
@@ -1387,6 +1431,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// the guess was wrong, so it stays shrunk until the screen or front app changes.
     private var expandedAt = Date.distantPast
     private var holdCrowded = false
+    /// Shrunk further: not even the figure fitted beside the icon.
+    private var iconOnly = false
+    private var shrunkAt = Date.distantPast
 
     /// The gap the notch leaves in the menu bar, in screen coordinates.
     private func notchGap(_ screen: NSScreen?) -> ClosedRange<CGFloat>? {
@@ -1440,6 +1487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The screen or the front app changed: look again from scratch.
     @objc private func menuBarMayHaveChanged() {
         holdCrowded = false
+        iconOnly = false
         lastTitleKey = ""
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.refresh() }
     }

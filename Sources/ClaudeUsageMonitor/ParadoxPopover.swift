@@ -647,6 +647,31 @@ struct ParadoxPopover: View {
         variant != .centredStack && variant != .centredColumns || monitor.settings.showModelUsage
     }
 
+    /// The last five stretches of work, newest first: this Mac's turns, and what
+    /// was done in chats, cloud sessions or on the phone.
+    private func turnRows(newest: String?) -> [ParadoxPopoverData.Turn] {
+        var rows: [(at: Date, row: ParadoxPopoverData.Turn)] = []
+        for turn in monitor.recentTurns {
+            let row = ParadoxPopoverData.Turn(
+                id: turn.id,
+                model: prettyModelName(turn.model),
+                ago: relativeTime(turn.timestamp, relativeTo: monitor.now),
+                impact: turnImpactText(turn, calibrationFactor: monitor.impactFactor,
+                                       isLatest: turn.id == newest, latestImpact: monitor.lastTurnPercentImpact))
+            rows.append((at: turn.timestamp, row: row))
+        }
+        if !monitor.hasSession {
+            for use in monitor.syncState.elsewhere ?? [] {
+                let row = ParadoxPopoverData.Turn(
+                    id: use.id, model: use.name,
+                    ago: relativeTime(use.timestamp, relativeTo: monitor.now),
+                    impact: String(format: "+%.2f%%", use.percent))
+                rows.append((at: use.timestamp, row: row))
+            }
+        }
+        return rows.sorted { $0.at > $1.at }.prefix(5).map { $0.row }
+    }
+
     private var data: ParadoxPopoverData {
         let newest = monitor.recentTurns.first?.id
         // Out of usage (100%, or Claude Code says so): no prediction. The estimate
@@ -673,15 +698,7 @@ struct ParadoxPopover: View {
             weekly: showModelUsage ? monitor.syncState.weeklyPercent : nil,
             top: showModelUsage ? monitor.syncState.topModelPercent : nil,
             topOut: showModelUsage ? monitor.topModelOutText : nil,
-            turns: monitor.recentTurns.prefix(5).map { turn in
-                .init(
-                    id: turn.id,
-                    model: prettyModelName(turn.model),
-                    ago: relativeTime(turn.timestamp, relativeTo: monitor.now),
-                    impact: turnImpactText(turn, calibrationFactor: monitor.syncState.calibrationFactor,
-                                           isLatest: turn.id == newest, latestImpact: monitor.lastTurnPercentImpact)
-                )
-            },
+            turns: turnRows(newest: newest),
             connectTitle: monitor.isConnected
                 ? (monitor.syncState.lastFetchFailed ? "Reconnect" : nil)
                 : "Connect Claude account",

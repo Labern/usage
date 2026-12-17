@@ -304,3 +304,12 @@ Measured before → after on 730 MB of transcripts (67 files):
   "Resets Mon 11:00"; the white out-of-usage bar appears even without a Claude Code limit event.
 - `durationUntil` shows days past 24 h ("2d 4h").
 - Renders: `Usage --render <dir>` → `usage-plan-*.png`.
+
+## Work done elsewhere, and the menu bar's length (2026-12-17)
+
+- Turns come only from `~/.claude/projects`. Chats, cloud sessions and the phone write nothing there, so on a plan
+  without a session the turns list also shows what the week rose by beyond this Mac's turns (`ElsewhereUse.swift`).
+  Source: `seven_day.utilization_precise` (tenths) and `seven_day_breakdown.rows` (whole percents, so the name of
+  a stretch can arrive after the stretch: "Claude app" until then).
+- The menu bar title has about 340 pt beside the notch on Labern's MacBook Pro. Keep it short: the reset day is said once
+  ("74% › Resets Tue 11:00 › Fable out"). Too long, it shrinks to the icon and the figure, then the icon alone.
