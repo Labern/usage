@@ -315,3 +315,5 @@ Measured before → after on 730 MB of transcripts (67 files):
   see"). Everything in the title has a switch (Percentage, Last turn, Next session, Top Model) and one fixed wording;
   never reword or drop parts to save room. Only if macOS would hide the whole item (no room beside the notch) does
   the icon stand in. `/api/status` → `menuBar` gives what's shown, the room and the width needed; `build`, the commit.
+- **Place in the menu bar:** the item has an `autosaveName` and a first preferred position of 0 (beside the system icons).
+  Without one, each reinstall put it behind the other apps' icons: the room fell to 267 pt, the text needs 311.

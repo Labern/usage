@@ -290,6 +290,7 @@ final class UsageMonitor: ObservableObject {
             "turnCount": turnCount,
             "hasSession": hasSession,
             "menuBar": menuBarReport,
+            "elsewhere": (syncState.elsewhere ?? []).map { "\($0.name) +\(String(format: "%.2f", $0.percent))%, \(relativeTime($0.timestamp))" },
             "build": Bundle.main.object(forInfoDictionaryKey: "UsageCommit") as? String ?? "unknown",
         ]
         if let plan = syncState.plan { dict["plan"] = plan.name }
@@ -1264,7 +1265,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? SMAppService.mainApp.register()
         }
 
+        // Its place in the menu bar: next to the system's own icons, where the text has
+        // the most room before the notch. Without a saved place, every relaunch queues it
+        // behind the other apps' icons, and they take that room. Set once: after a ⌘-drag,
+        // macOS keeps the place chosen.
+        let place = "NSStatusItem Preferred Position Usage"
+        if UserDefaults.standard.object(forKey: place) == nil { UserDefaults.standard.set(0, forKey: place) }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.autosaveName = "Usage"
         if let button = item.button {
             button.imagePosition = .imageLeft
             button.target = self
@@ -1401,9 +1409,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             full = plainTitle(image == nil ? text : menuBarSeparator(settings.separatorStyle) + text, button)
         }
         // What the switches say, whole. Only where macOS would hide the item altogether,
-        // the icon alone (or the bare figure, with the icon off) holds its place.
+        // the icon and the figure hold its place, or failing that the icon alone.
         let figure = sharedMonitor.weeklyExhausted ? (sharedMonitor.weeklyResetText ?? "Out") : "\(Int(percent.rounded()))%"
-        let title = fits(full, button: button) ? full : plainTitle(image == nil ? figure : "", button)
+        let short = plainTitle(image == nil ? figure : " " + figure, button)
+        let title = fits(full, button: button) ? full
+            : image == nil || (settings.showPercent && fits(short, button: button)) ? short
+            : plainTitle("", button)
 
         // Only touch the button when something changed: each set relays out the menu bar.
         let key = "\(settings.menuBarLook.rawValue)|\(title.string)|\(title.hash)"
@@ -1419,6 +1430,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sharedMonitor.menuBarReport = [
             "shown": title.string, "wanted": full.string, "hidden": itemHidden(button),
             "room": roomForTitle(button).map { Int($0) } ?? -1, "needs": Int(full.size().width),
+            "left": Int(button.window?.frame.minX ?? -1), "right": Int(button.window?.frame.maxX ?? -1),
+            "notchEnds": Int(notchGap(button.window?.screen ?? NSScreen.main)?.upperBound ?? -1),
+            "screen": Int((button.window?.screen ?? NSScreen.main)?.frame.maxX ?? -1),
         ]
     }
 
