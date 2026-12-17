@@ -311,5 +311,7 @@ Measured before → after on 730 MB of transcripts (67 files):
   without a session the turns list also shows what the week rose by beyond this Mac's turns (`ElsewhereUse.swift`).
   Source: `seven_day.utilization_precise` (tenths) and `seven_day_breakdown.rows` (whole percents, so the name of
   a stretch can arrive after the stretch: "Claude app" until then).
-- The menu bar title has about 340 pt beside the notch on Labern's MacBook Pro. Keep it short: the reset day is said once
-  ("74% › Resets Tue 11:00 › Fable out"). Too long, it shrinks to the icon and the figure, then the icon alone.
+- **Menu bar:** Labern likes the longer text ("74% › Week resets Tue 11:00 › Fable out until Tue 11:00"). `fittingTitle`
+  measures the room between the item's right edge and the notch and uses the longest version that fits; shorter ones
+  (`MenuBarLength`) are only for when it doesn't. `/api/status` → `menuBar` says what's shown, the room and the width
+  needed, and `build` says which commit is running.

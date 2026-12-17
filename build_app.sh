@@ -72,6 +72,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+# Which commit this is, shown at 127.0.0.1:8731/api/status.
+/usr/libexec/PlistBuddy -c "Add :UsageCommit string $(git rev-parse --short HEAD 2>/dev/null || echo unknown)" "$APP/Contents/Info.plist"
 
 # Sign with a real certificate from the keychain when there is one, so the
 # app's identity stays the same from build to build. macOS ties permissions
