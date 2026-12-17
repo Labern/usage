@@ -448,6 +448,41 @@ final class LimitEventTests: XCTestCase {
         XCTAssertNil(parseLimitEvent(fromLine: #"{"type":"user","message":{"content":"the usage limit page"}}"#))
     }
 
+    // Ultra, 2026-12-17: Fable spent, week at 73%, and the popover said "Tokens < 0".
+    private let now = parseUsageDate("2026-12-17T11:28:00.000Z")!
+    private func event(_ type: String?, _ kind: LimitEvent.Kind = .reached) -> LimitEvent {
+        LimitEvent(kind: kind, timestamp: now.addingTimeInterval(-4 * 3600),
+                   resetsAt: kind == .reached ? now.addingTimeInterval(5 * 86_400) : nil, limitType: type, sessionPath: "")
+    }
+    private func figures(hasSession: Bool = false, session: Double? = nil, week: Double?, fetched: TimeInterval = -60) -> LimitFigures {
+        LimitFigures(fetchedAt: now.addingTimeInterval(fetched), hasSession: hasSession, sessionPercent: session,
+                     sessionResetsAt: nil, weeklyPercent: week, weeklyResetsAt: now.addingTimeInterval(5 * 86_400))
+    }
+
+    func testTopModelSpent_isNotOutOfUsage() {
+        for type in ["seven_day_opus", "seven_day_overage_included"] {
+            XCTAssertFalse(limitStillApplies(event(type), figures: figures(week: 73, fetched: -86_400), now: now))
+        }
+    }
+
+    func testWeekLeft_clearsAnyReportedLimitWithoutASession() {
+        for type in ["five_hour", "seven_day", "something_new", nil] {
+            XCTAssertFalse(limitStillApplies(event(type), figures: figures(week: 73), now: now))
+        }
+        XCTAssertFalse(limitStillApplies(event(nil, .wrapUp), figures: figures(week: 73), now: now))
+    }
+
+    func testRealLimitsStillShow() {
+        XCTAssertTrue(limitStillApplies(event("seven_day"), figures: figures(week: 100), now: now))
+        XCTAssertTrue(limitStillApplies(event("five_hour"), figures: figures(hasSession: true, session: 100, week: 40), now: now))
+        // Not fetched since the limit was hit: Claude Code's word stands.
+        XCTAssertTrue(limitStillApplies(event("seven_day"), figures: figures(week: 73, fetched: -86_400), now: now))
+    }
+
+    func testSessionReset_clearsASessionLimit() {
+        XCTAssertFalse(limitStillApplies(event("five_hour"), figures: figures(hasSession: true, session: 3, week: 99), now: now))
+    }
+
 }
 
 // MARK: - Limit resets and credits (shapes from the live claude.ai response, 2026-12-03)

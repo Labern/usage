@@ -254,8 +254,8 @@ final class UsageMonitor: ObservableObject {
         }
         if activeLimit != nil || sessionExhausted {
             // Out of usage: say so, in place of the next-session time.
-            let resets = activeLimit?.resetsAt ?? syncState.sessionResetsAt
-            segments.append(resets.map { "Out until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Out of usage")
+            let resets = activeLimit?.resetsAt ?? (hasSession ? syncState.sessionResetsAt : syncState.weeklyResetsAt)
+            segments.append(resets.map { "Out until \(resetMomentText($0))" } ?? "Out of usage")
         } else if settings.showNextSession, !hasSession, let week = weeklyResetText {
             segments.append("Week resets \(week)")
         } else if settings.showNextSession, let resets = syncState.sessionResetsAt {
@@ -685,6 +685,7 @@ final class UsageMonitor: ObservableObject {
         var limit: LimitEvent?
         let consumed = JSONL.forEachLine(in: data, from: start) { line in
             if let event = parseLimitEvent(fromBytes: line, sessionPath: sessionPath),
+               limitScope(event.limitType) != .model,       // Fable's own allowance: never hides or replaces an account limit
                limit == nil || event.timestamp >= limit!.timestamp { limit = event }
             if let turn = parseTurnUsage(fromBytes: line, sessionPath: sessionPath),
                turn.model != "<synthetic>",                 // Claude Code's zero-token system lines, not turns

@@ -63,3 +63,60 @@ public func limitTypeName(_ raw: String?) -> String {
     case nil: return "session"
     }
 }
+
+// MARK: - Does a reported limit stop everything?
+
+/// What a reported limit covers. A model's own weekly allowance (Fable) is not
+/// the account's: when it's spent, every other model still works.
+public enum LimitScope { case session, weekly, model, unknown }
+
+public func limitScope(_ raw: String?) -> LimitScope {
+    switch raw {
+    case "five_hour": return .session
+    case "seven_day": return .weekly
+    case let other? where other.hasPrefix("seven_day_"): return .model   // "seven_day_opus", "seven_day_overage_included"…
+    default: return .unknown
+    }
+}
+
+/// The account's figures as claude.ai last gave them.
+public struct LimitFigures {
+    public var fetchedAt: Date?
+    public var hasSession: Bool
+    public var sessionPercent: Double?
+    public var sessionResetsAt: Date?
+    public var weeklyPercent: Double?
+    public var weeklyResetsAt: Date?
+
+    public init(fetchedAt: Date?, hasSession: Bool, sessionPercent: Double?, sessionResetsAt: Date?,
+                weeklyPercent: Double?, weeklyResetsAt: Date?) {
+        self.fetchedAt = fetchedAt; self.hasSession = hasSession
+        self.sessionPercent = sessionPercent; self.sessionResetsAt = sessionResetsAt
+        self.weeklyPercent = weeklyPercent; self.weeklyResetsAt = weeklyResetsAt
+    }
+}
+
+/// Is the whole account still out because of this event? Fresh claude.ai figures win.
+public func limitStillApplies(_ event: LimitEvent, figures: LimitFigures, now: Date = Date()) -> Bool {
+    let scope = limitScope(event.limitType)
+    // A plan without a five-hour session (Ultra) is judged by its week.
+    let byWeek = scope == .weekly || !figures.hasSession
+    let percent = byWeek ? figures.weeklyPercent : figures.sessionPercent
+
+    switch event.kind {
+    case .release:
+        return false
+    case .reached:
+        if scope == .model { return false }
+        // claude.ai checked since the limit was hit and you're below 99%: you're back
+        // (a Reset Token was used, or it reset early), or it was never the account's limit.
+        if let fetched = figures.fetchedAt, fetched > event.timestamp, let percent, percent < 99 { return false }
+        let resets = event.resetsAt ?? (byWeek ? figures.weeklyResetsAt : figures.sessionResetsAt)
+        return resets.map { $0 > now } ?? false
+    case .wrapUp:
+        // A wrap-up line carries no reset time, so the real usage decides:
+        // if usage has since reset, the limit is over.
+        if let percent { return percent >= 99 }
+        return now.timeIntervalSince(event.timestamp) < 15 * 60
+    }
+}

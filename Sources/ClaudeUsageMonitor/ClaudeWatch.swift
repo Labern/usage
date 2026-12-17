@@ -14,25 +14,14 @@ struct LimitNoticeData: Equatable {
 }
 
 extension UsageMonitor {
-    /// The limit Claude Code last reported, while it still applies.
+    /// The account-wide limit Claude Code last reported, while it still applies.
     var activeLimit: LimitEvent? {
         guard let event = limitEvent else { return nil }
-        let now = Date()
-        switch event.kind {
-        case .release:
-            return nil
-        case .reached:
-            // claude.ai checked since the limit was hit and you're below 99%: you're back
-            // (a Reset Token was used, or the session reset early). Fresh data wins.
-            if let fetched = syncState.lastFetchAt, fetched > event.timestamp,
-               let percent = syncState.sessionPercent, percent < 99 { return nil }
-            return (event.resetsAt ?? syncState.sessionResetsAt).map { $0 > now } == true ? event : nil
-        case .wrapUp:
-            // A wrap-up line carries no reset time, so the real usage decides:
-            // if the session has since reset, the limit is over.
-            if let percent = syncState.sessionPercent { return percent >= 99 ? event : nil }
-            return now.timeIntervalSince(event.timestamp) < 15 * 60 ? event : nil
-        }
+        let figures = LimitFigures(
+            fetchedAt: syncState.lastFetchAt, hasSession: hasSession,
+            sessionPercent: syncState.sessionPercent, sessionResetsAt: syncState.sessionResetsAt,
+            weeklyPercent: syncState.weeklyPercent, weeklyResetsAt: syncState.weeklyResetsAt)
+        return limitStillApplies(event, figures: figures) ? event : nil
     }
 
     var isWrappingUp: Bool {
@@ -52,7 +41,7 @@ extension UsageMonitor {
                                    refillIn: durationUntil(resets), wrapping: false, resets: limitResets?.total)
         }
         let resets = event.resetsAt
-            ?? (limitTypeName(event.limitType) == "weekly" ? syncState.weeklyResetsAt : syncState.sessionResetsAt)
+            ?? (limitScope(event.limitType) == .weekly || !hasSession ? syncState.weeklyResetsAt : syncState.sessionResetsAt)
         let time = resets.map { date in
             Calendar.current.isDateInToday(date)
                 ? date.formatted(date: .omitted, time: .shortened)
