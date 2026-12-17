@@ -257,7 +257,7 @@ final class UsageMonitor: ObservableObject {
             return segments.joined(separator: menuBarSeparator(settings.separatorStyle))
         }
         if settings.showPercent {
-            segments.append(String(format: "%.0f%%", estimatedPercent))
+            segments.append(menuBarFigure)
         }
         if settings.showLastTurn, let impact = lastTurnPercentImpact {
             segments.append(String(format: "+%.2f%% last turn", impact))
@@ -277,9 +277,15 @@ final class UsageMonitor: ObservableObject {
             segments.append(until.isEmpty ? "\(name) out" : "\(name) out until \(until)")
         }
         if segments.isEmpty && !settings.showPieIcon {
-            segments.append(String(format: "%.0f%%", estimatedPercent))
+            segments.append(menuBarFigure)
         }
         return segments.joined(separator: menuBarSeparator(settings.separatorStyle))
+    }
+
+    /// "75%"; on Ultra, which has no five-hour session, "[Ultra] 75%": the figure is the week's.
+    private var menuBarFigure: String {
+        let figure = String(format: "%.0f%%", estimatedPercent)
+        return !hasSession && syncState.plan?.name == "Ultra" ? "[Ultra] " + figure : figure
     }
 
     func persistSettings() { saveSettings(settings) }
