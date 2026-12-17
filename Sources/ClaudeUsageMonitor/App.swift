@@ -1428,7 +1428,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         // Only touch the button when something changed: each set relays out the menu bar.
-        let key = "\(settings.menuBarLook.rawValue)|\(title.string)|\(title.hash)"
+        let key = "\(settings.menuBarLook.rawValue)|\(title.string)|\(title.size().width)"   // width: the same words may be set smaller
         if key != lastTitleKey {
             lastTitleKey = key
             shownWidth = title.size().width
