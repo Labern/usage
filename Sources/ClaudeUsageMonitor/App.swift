@@ -248,12 +248,8 @@ final class UsageMonitor: ObservableObject {
 
     /// Menu bar text, respecting which segments are enabled in Settings.
     /// The pie icon (if enabled) is composed alongside this in MenuBarLabelView.
-    var menuBarText: String { menuBarTitle(.full) }
-
-    /// The same facts in fewer words, for when the full text has no room.
-    enum MenuBarLength: CaseIterable { case full, shortReset, dayOnce }
-
-    func menuBarTitle(_ length: MenuBarLength) -> String {
+    /// Exactly what the switches turn on, always in the same words.
+    var menuBarText: String {
         var segments: [String] = []
         if weeklyExhausted {
             // Out for the week: the reset is the only figure that means anything.
@@ -266,20 +262,19 @@ final class UsageMonitor: ObservableObject {
         if settings.showLastTurn, let impact = lastTurnPercentImpact {
             segments.append(String(format: "+%.2f%% last turn", impact))
         }
-        if activeLimit != nil || sessionExhausted {
+        if settings.showNextSession, activeLimit != nil || sessionExhausted {
             // Out of usage: say so, in place of the next-session time.
             let resets = activeLimit?.resetsAt ?? (hasSession ? syncState.sessionResetsAt : syncState.weeklyResetsAt)
             segments.append(resets.map { "Out until \(resetMomentText($0))" } ?? "Out of usage")
         } else if settings.showNextSession, !hasSession, let week = weeklyResetText {
-            segments.append(length == .full ? "Week resets \(week)" : "Resets \(week)")
+            segments.append("Resets \(week)")
         } else if settings.showNextSession, let resets = syncState.sessionResetsAt {
             segments.append("New session at \(resets.formatted(date: .omitted, time: .shortened))")
         }
-        if topModelExhausted, let name = syncState.topModelName {
+        if settings.showTopModelOut, topModelExhausted, let name = syncState.topModelName {
             // Fable's own week is spent: worth knowing before you pick it.
             let until = topModelOutText ?? ""
-            let alreadySaid = length == .dayOnce && segments.contains { $0.hasSuffix(" " + until) }
-            segments.append(until.isEmpty || alreadySaid ? "\(name) out" : "\(name) out until \(until)")
+            segments.append(until.isEmpty ? "\(name) out" : "\(name) out until \(until)")
         }
         if segments.isEmpty && !settings.showPieIcon {
             segments.append(String(format: "%.0f%%", estimatedPercent))
@@ -1390,26 +1385,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let button = statusItem.button, pulseTimer == nil else { return }   // the pulse refreshes when it ends
         let settings = sharedMonitor.settings
         let percent = sharedMonitor.estimatedPercent
-        var image: NSImage?
-        var titles: [NSAttributedString] = []      // longest first
-        for length in UsageMonitor.MenuBarLength.allCases {
-            let text = sharedMonitor.menuBarTitle(length)
-            if settings.menuBarLook != .classic {
-                let content = MenuBarContent.make(look: settings.menuBarLook, settings: settings, percent: percent,
-                                                  resetsAt: sharedMonitor.syncState.sessionResetsAt, classicTitle: "",
-                                                  menuBarText: text)
-                image = content.image(percent: percent)
-                titles.append(content.attributedTitle)
-            } else {
-                image = !settings.showPieIcon ? nil : settings.useRing
-                    ? renderRingImage(percent: percent)
-                    : renderPieIconImage(percent: percent, trailingGap: 1)
-                titles.append(plainTitle(image == nil ? text : menuBarSeparator(settings.separatorStyle) + text, button))
-            }
+        let text = sharedMonitor.menuBarText
+        let image: NSImage?
+        let full: NSAttributedString
+        if settings.menuBarLook != .classic {
+            let content = MenuBarContent.make(look: settings.menuBarLook, settings: settings, percent: percent,
+                                              resetsAt: sharedMonitor.syncState.sessionResetsAt, classicTitle: "",
+                                              menuBarText: text)
+            image = content.image(percent: percent)
+            full = content.attributedTitle
+        } else {
+            image = !settings.showPieIcon ? nil : settings.useRing
+                ? renderRingImage(percent: percent)
+                : renderPieIconImage(percent: percent, trailingGap: 1)
+            full = plainTitle(image == nil ? text : menuBarSeparator(settings.separatorStyle) + text, button)
         }
+        // What the switches say, whole. Only where macOS would hide the item altogether,
+        // the icon alone (or the bare figure, with the icon off) holds its place.
         let figure = sharedMonitor.weeklyExhausted ? (sharedMonitor.weeklyResetText ?? "Out") : "\(Int(percent.rounded()))%"
-        titles.append(plainTitle(image == nil ? figure : " " + figure, button))
-        let title = fittingTitle(titles, button: button) ?? plainTitle(image == nil ? figure : "", button)
+        let title = fits(full, button: button) ? full : plainTitle(image == nil ? figure : "", button)
 
         // Only touch the button when something changed: each set relays out the menu bar.
         let key = "\(settings.menuBarLook.rawValue)|\(title.string)|\(title.hash)"
@@ -1423,8 +1417,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if button.image !== image { button.image = image }   // icons are cached: same drawing, same object
         sharedMonitor.menuBarReport = [
-            "shown": title.string, "wanted": titles[0].string, "hidden": itemHidden(button),
-            "room": roomForTitle(button).map { Int($0) } ?? -1, "needs": Int(titles[0].size().width),
+            "shown": title.string, "wanted": full.string, "hidden": itemHidden(button),
+            "room": roomForTitle(button).map { Int($0) } ?? -1, "needs": Int(full.size().width),
         ]
     }
 
@@ -1435,9 +1429,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Fitting the menu bar
     //
     // macOS hides, without saying so, any item that would run under the notch. So the
-    // first title is the bare figure, which shows where the item's right edge sits (items
-    // grow leftwards from it); the space from there to the notch is measured, and the
-    // longest text that fits is used.
+    // item starts as the icon, which shows where its right edge sits (items grow leftwards
+    // from it), and the space from there to the notch is measured before the text goes in.
 
     private var shownWidth: CGFloat = 0
     private var shownAt = Date.distantPast
@@ -1471,9 +1464,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return rightEdge - gap.upperBound - besidesTitle - 4
     }
 
-    /// The longest of `titles` that fits; nil when none does.
-    private func fittingTitle(_ titles: [NSAttributedString], button: NSStatusBarButton) -> NSAttributedString? {
-        guard let window = button.window else { return titles.last }
+    /// Whether macOS would show the item with this title.
+    private func fits(_ title: NSAttributedString, button: NSStatusBarButton) -> Bool {
+        guard let window = button.window else { return true }
         if Date().timeIntervalSince(shownAt) > 0.5, !lastTitleKey.isEmpty {   // laid out: what's there can be trusted
             if itemHidden(button) {
                 if shownWidth > 0 { tooWide = min(tooWide, shownWidth) }
@@ -1482,11 +1475,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 besidesTitle = max(0, window.frame.width - shownWidth)
             }
         }
-        if rightEdge == nil, notchGap(window.screen ?? NSScreen.main) != nil {
-            return titles.last.flatMap { $0.size().width < tooWide ? $0 : nil }
-        }
-        let room = roomForTitle(button) ?? .infinity
-        return titles.first { $0.size().width <= room && $0.size().width < tooWide }
+        let width = title.size().width
+        if rightEdge == nil, notchGap(window.screen ?? NSScreen.main) != nil { return false }   // not measured yet
+        return width < tooWide && width <= (roomForTitle(button) ?? .infinity)
     }
 
     /// The item moved or was covered (often by its own resize): look again.

@@ -311,7 +311,7 @@ Measured before → after on 730 MB of transcripts (67 files):
   without a session the turns list also shows what the week rose by beyond this Mac's turns (`ElsewhereUse.swift`).
   Source: `seven_day.utilization_precise` (tenths) and `seven_day_breakdown.rows` (whole percents, so the name of
   a stretch can arrive after the stretch: "Claude app" until then).
-- **Menu bar:** Labern likes the longer text ("74% › Week resets Tue 11:00 › Fable out until Tue 11:00"). `fittingTitle`
-  measures the room between the item's right edge and the notch and uses the longest version that fits; shorter ones
-  (`MenuBarLength`) are only for when it doesn't. `/api/status` → `menuBar` says what's shown, the room and the width
-  needed, and `build` says which commit is running.
+- **Menu bar: the switches decide** (Labern, 2026-12-17: "The app already has a switch. The user sets what they want to
+  see"). Everything in the title has a switch (Percentage, Last turn, Next session, Top Model) and one fixed wording;
+  never reword or drop parts to save room. Only if macOS would hide the whole item (no room beside the notch) does
+  the icon stand in. `/api/status` → `menuBar` gives what's shown, the room and the width needed; `build`, the commit.
