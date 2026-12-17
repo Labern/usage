@@ -157,8 +157,6 @@ struct AppSettings: Codable {
     var showPercent: Bool = true
     var showLastTurn: Bool = false
     var showNextSession: Bool = true
-    /// "Fable out until Tue 11:00" in the menu bar, once the top model's own week is spent.
-    var showTopModelOut: Bool = true
     var showPieIcon: Bool = true
     /// The menu bar icon is the ring (the wheel in miniature) instead of the pie.
     var useRing: Bool = false
@@ -187,7 +185,6 @@ struct AppSettings: Codable {
         showPercent = try c.decodeIfPresent(Bool.self, forKey: .showPercent) ?? d.showPercent
         showLastTurn = try c.decodeIfPresent(Bool.self, forKey: .showLastTurn) ?? d.showLastTurn
         showNextSession = try c.decodeIfPresent(Bool.self, forKey: .showNextSession) ?? d.showNextSession
-        showTopModelOut = try c.decodeIfPresent(Bool.self, forKey: .showTopModelOut) ?? d.showTopModelOut
         showPieIcon = try c.decodeIfPresent(Bool.self, forKey: .showPieIcon) ?? d.showPieIcon
         useRing = try c.decodeIfPresent(Bool.self, forKey: .useRing) ?? d.useRing
         separatorStyle = try c.decodeIfPresent(SeparatorStyle.self, forKey: .separatorStyle) ?? d.separatorStyle

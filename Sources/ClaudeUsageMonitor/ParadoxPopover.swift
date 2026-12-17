@@ -355,7 +355,7 @@ struct ParadoxPopoverContent: View {
                             .padding(.top, 12)
                         }
                     }
-                    if let weekly = data.weekly, !data.weekOnly, !data.weekOut {
+                    if let weekly = data.weekly, !data.weekOut {
                         fact("Weekly", String(format: "%.0f%%", weekly)).padding(.top, 20)
                     }
                     if let top = data.top {
@@ -528,7 +528,7 @@ struct ParadoxPopoverContent: View {
     /// percentages a right edge, whatever the block's position.
     private func weekBlock(alignment: HorizontalAlignment) -> some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 7) {
-            if let weekly = data.weekly, !data.weekOnly, !data.weekOut { weekRow("Weekly", weekly) }
+            if let weekly = data.weekly, !data.weekOut { weekRow("Weekly", weekly) }
             if let top = data.top {
                 if let out = data.topOutLine { textRow("Top Model", out) } else { weekRow("Top Model", top) }
             }

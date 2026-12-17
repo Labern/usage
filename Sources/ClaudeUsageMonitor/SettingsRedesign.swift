@@ -247,9 +247,6 @@ struct ParadoxSettingsView: View {
                 row("Next session", detail: "\(sepGlyph) New session at 23:29") {
                     BrandSwitch(isOn: bind(\.showNextSession), label: "Next session")
                 }
-                row("Top Model", detail: "\(sepGlyph) Fable out until Tue 11:00") {
-                    BrandSwitch(isOn: bind(\.showTopModelOut), label: "Top Model")
-                }
                 row("Separator", cut: "Four near-identical marks for a gap most people never notice. Keep ›.") {
                     BrandSegment(options: SeparatorStyle.allCases, label: { $0.glyph }, selection: bind(\.separatorStyle), size: 16, cell: 38)
                 }

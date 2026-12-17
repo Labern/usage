@@ -312,10 +312,7 @@ Measured before → after on 730 MB of transcripts (67 files):
   Source: `seven_day.utilization_precise` (tenths) and `seven_day_breakdown.rows` (whole percents, so the name of
   a stretch can arrive after the stretch: "Claude app" until then).
 - **Menu bar: the switches decide** (Labern, 2026-12-17: "The app already has a switch. The user sets what they want to
-  see"). Everything in the title has a switch (Percentage, Last turn, Next session, Top Model) and one fixed wording;
-  never reword or drop parts to save room. Only if macOS would hide the whole item (no room beside the notch) does
-  the icon stand in. `/api/status` → `menuBar` gives what's shown, the room and the width needed; `build`, the commit.
-- **Place in the menu bar:** the item has an `autosaveName` and a first preferred position of 0 (beside the system icons).
-  Without one, each reinstall put it behind the other apps' icons: the room fell to 267 pt, the text needs 311.
-- When room is short (the battery icon alone takes about 35 pt) the same words are set tighter: single spaces round the
-  separators, then smaller type down to 10.5 pt (`wholeTitle`). Words are never dropped.
+  see"). "Fable out until …" follows Model Usage; no extra switch. One fixed wording, never smaller type. When macOS has
+  no room for it all, parts come off the end (`menuBarCandidates`). `/api/status` → `menuBar`, `build`.
+- **Place:** the item has an `autosaveName` and a first preferred position of 0; after that macOS keeps its place.
+- **Main screen:** Weekly, then Top Model, always (Labern, 2026-12-17), also on a plan whose wheel is the week.

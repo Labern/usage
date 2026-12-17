@@ -271,7 +271,7 @@ final class UsageMonitor: ObservableObject {
         } else if settings.showNextSession, let resets = syncState.sessionResetsAt {
             segments.append("New session at \(resets.formatted(date: .omitted, time: .shortened))")
         }
-        if settings.showTopModelOut, topModelExhausted, let name = syncState.topModelName {
+        if settings.showModelUsage, topModelExhausted, let name = syncState.topModelName {
             // Fable's own week is spent: worth knowing before you pick it.
             let until = topModelOutText ?? ""
             segments.append(until.isEmpty ? "\(name) out" : "\(name) out until \(until)")
@@ -1398,34 +1398,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let button = statusItem.button, pulseTimer == nil else { return }   // the pulse refreshes when it ends
         let settings = sharedMonitor.settings
         let percent = sharedMonitor.estimatedPercent
-        let text = sharedMonitor.menuBarText
-        let image: NSImage?
-        let full: NSAttributedString
-        if settings.menuBarLook != .classic {
-            let content = MenuBarContent.make(look: settings.menuBarLook, settings: settings, percent: percent,
-                                              resetsAt: sharedMonitor.syncState.sessionResetsAt, classicTitle: "",
-                                              menuBarText: text)
-            image = content.image(percent: percent)
-            full = content.attributedTitle
-        } else {
-            image = !settings.showPieIcon ? nil : settings.useRing
-                ? renderRingImage(percent: percent)
-                : renderPieIconImage(percent: percent, trailingGap: 1)
-            full = plainTitle(image == nil ? text : menuBarSeparator(settings.separatorStyle) + text, button)
+        let separator = menuBarSeparator(settings.separatorStyle)
+        var image: NSImage?
+        // Everything switched on; if macOS has no room for it all, the parts that fit, in the
+        // same order and words ("75% › Resets Tue 11:00"), rather than none of them.
+        var titles: [NSAttributedString] = []
+        for text in menuBarCandidates(sharedMonitor.menuBarText, separator: separator) {
+            if settings.menuBarLook != .classic {
+                let content = MenuBarContent.make(look: settings.menuBarLook, settings: settings, percent: percent,
+                                                  resetsAt: sharedMonitor.syncState.sessionResetsAt, classicTitle: "",
+                                                  menuBarText: text)
+                image = content.image(percent: percent)
+                titles.append(content.attributedTitle)
+            } else {
+                image = !settings.showPieIcon ? nil : settings.useRing
+                    ? renderRingImage(percent: percent)
+                    : renderPieIconImage(percent: percent, trailingGap: 1)
+                titles.append(plainTitle(image == nil ? text : separator + text, button))
+            }
         }
-        // What the switches say, whole: the same words, set a little tighter when room is
-        // short (the battery and other icons come and go). Only where macOS would hide the
-        // item even so, the icon and the figure hold its place, or failing that the icon alone.
-        let figure = sharedMonitor.weeklyExhausted ? (sharedMonitor.weeklyResetText ?? "Out") : "\(Int(percent.rounded()))%"
-        let short = plainTitle(image == nil ? figure : " " + figure, button)
-        let title: NSAttributedString
-        if let whole = wholeTitle(full, button: button) {
-            title = whole
-        } else if image == nil || (settings.showPercent && fits(short, button: button)) {
-            title = short
-        } else {
-            title = plainTitle("", button)
-        }
+        let full: NSAttributedString = titles.first ?? plainTitle("", button)
+        let nothing = plainTitle(image == nil ? "\(Int(percent.rounded()))%" : "", button)
+        let title: NSAttributedString = titles.first { fits($0, button: button) } ?? nothing
 
         // Only touch the button when something changed: each set relays out the menu bar.
         let key = "\(settings.menuBarLook.rawValue)|\(title.string)|\(title.size().width)"   // width: the same words may be set smaller
@@ -1458,27 +1452,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         report["right"] = Int(frame.maxX)
         report["notchEnds"] = Int(notchEnds)
         sharedMonitor.menuBarReport = report
-    }
-
-    /// The whole title as large as the room allows: as designed, then with single
-    /// spaces round the separators, then in smaller type, down to 10.5 pt. nil if none fits.
-    private func wholeTitle(_ full: NSAttributedString, button: NSStatusBarButton) -> NSAttributedString? {
-        if fits(full, button: button) { return full }
-        let close = NSMutableAttributedString(attributedString: full)
-        while let double = close.string.range(of: "  ") {
-            close.replaceCharacters(in: NSRange(double, in: close.string), with: " ")
-        }
-        if fits(close, button: button) { return close }
-        for size: CGFloat in [12.5, 12, 11.5, 11, 10.5] {
-            let smaller = NSMutableAttributedString(attributedString: close)
-            let all = NSRange(location: 0, length: smaller.length)
-            close.enumerateAttribute(.font, in: all) { value, range, _ in
-                guard let font = value as? NSFont, let resized = NSFont(descriptor: font.fontDescriptor, size: size) else { return }
-                smaller.addAttribute(.font, value: resized, range: range)
-            }
-            if fits(smaller, button: button) { return smaller }
-        }
-        return nil
     }
 
     private func plainTitle(_ text: String, _ button: NSStatusBarButton) -> NSAttributedString {

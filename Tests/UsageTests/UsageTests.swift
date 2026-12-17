@@ -716,3 +716,11 @@ final class ElsewhereUseTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(learnedWeeklyFactor(previous: 0.1, rise: 0.1, localCost: 2)), 0.085, accuracy: 0.001)
     }
 }
+
+final class MenuBarTextTests: XCTestCase {
+    func testPartsComeOffTheEnd() {
+        XCTAssertEqual(menuBarCandidates("75%  ›  Resets Tue 11:00  ›  Fable out", separator: "  ›  "),
+                       ["75%  ›  Resets Tue 11:00  ›  Fable out", "75%  ›  Resets Tue 11:00", "75%"])
+        XCTAssertEqual(menuBarCandidates("", separator: "  ›  "), [""])
+    }
+}
