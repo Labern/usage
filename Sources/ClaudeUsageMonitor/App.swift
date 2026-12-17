@@ -290,9 +290,14 @@ final class UsageMonitor: ObservableObject {
             "turnCount": turnCount,
             "hasSession": hasSession,
             "menuBar": menuBarReport,
-            "elsewhere": (syncState.elsewhere ?? []).map { "\($0.name) +\(String(format: "%.2f", $0.percent))%, \(relativeTime($0.timestamp))" },
             "build": Bundle.main.object(forInfoDictionaryKey: "UsageCommit") as? String ?? "unknown",
         ]
+        var elsewhere: [String] = []
+        for use in syncState.elsewhere ?? [] {
+            let percent = String(format: "%.2f", use.percent)
+            elsewhere.append("\(use.name) +\(percent)%, \(relativeTime(use.timestamp))")
+        }
+        dict["elsewhere"] = elsewhere
         if let plan = syncState.plan { dict["plan"] = plan.name }
         if weeklyExhausted, let week = weeklyResetText { dict["weeklyResets"] = week }
         if let weekly = syncState.weeklyPercent { dict["weeklyPercent"] = weekly }
@@ -1408,13 +1413,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 : renderPieIconImage(percent: percent, trailingGap: 1)
             full = plainTitle(image == nil ? text : menuBarSeparator(settings.separatorStyle) + text, button)
         }
-        // What the switches say, whole. Only where macOS would hide the item altogether,
-        // the icon and the figure hold its place, or failing that the icon alone.
+        // What the switches say, whole: the same words, set a little tighter when room is
+        // short (the battery and other icons come and go). Only where macOS would hide the
+        // item even so, the icon and the figure hold its place, or failing that the icon alone.
         let figure = sharedMonitor.weeklyExhausted ? (sharedMonitor.weeklyResetText ?? "Out") : "\(Int(percent.rounded()))%"
         let short = plainTitle(image == nil ? figure : " " + figure, button)
-        let title = fits(full, button: button) ? full
-            : image == nil || (settings.showPercent && fits(short, button: button)) ? short
-            : plainTitle("", button)
+        let title: NSAttributedString
+        if let whole = wholeTitle(full, button: button) {
+            title = whole
+        } else if image == nil || (settings.showPercent && fits(short, button: button)) {
+            title = short
+        } else {
+            title = plainTitle("", button)
+        }
 
         // Only touch the button when something changed: each set relays out the menu bar.
         let key = "\(settings.menuBarLook.rawValue)|\(title.string)|\(title.hash)"
@@ -1427,13 +1438,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in self?.refresh() }
         }
         if button.image !== image { button.image = image }   // icons are cached: same drawing, same object
-        sharedMonitor.menuBarReport = [
-            "shown": title.string, "wanted": full.string, "hidden": itemHidden(button),
-            "room": roomForTitle(button).map { Int($0) } ?? -1, "needs": Int(full.size().width),
-            "left": Int(button.window?.frame.minX ?? -1), "right": Int(button.window?.frame.maxX ?? -1),
-            "notchEnds": Int(notchGap(button.window?.screen ?? NSScreen.main)?.upperBound ?? -1),
-            "screen": Int((button.window?.screen ?? NSScreen.main)?.frame.maxX ?? -1),
-        ]
+        reportMenuBar(shown: title, wanted: full, button: button)
+    }
+
+    /// For /api/status: what's shown, what was wanted, and the room there is.
+    private func reportMenuBar(shown: NSAttributedString, wanted: NSAttributedString, button: NSStatusBarButton) {
+        let frame: NSRect = button.window?.frame ?? .zero
+        let screen: NSScreen? = button.window?.screen ?? NSScreen.main
+        let room: CGFloat = roomForTitle(button) ?? -1
+        let notchEnds: CGFloat = notchGap(screen)?.upperBound ?? -1
+        var report: [String: Any] = [:]
+        report["shown"] = shown.string
+        report["shownWidth"] = Int(shown.size().width)
+        report["wanted"] = wanted.string
+        report["needs"] = Int(wanted.size().width)
+        report["room"] = Int(room)
+        report["hidden"] = itemHidden(button)
+        report["left"] = Int(frame.minX)
+        report["right"] = Int(frame.maxX)
+        report["notchEnds"] = Int(notchEnds)
+        sharedMonitor.menuBarReport = report
+    }
+
+    /// The whole title as large as the room allows: as designed, then with single
+    /// spaces round the separators, then in smaller type, down to 10.5 pt. nil if none fits.
+    private func wholeTitle(_ full: NSAttributedString, button: NSStatusBarButton) -> NSAttributedString? {
+        if fits(full, button: button) { return full }
+        let close = NSMutableAttributedString(attributedString: full)
+        while let double = close.string.range(of: "  ") {
+            close.replaceCharacters(in: NSRange(double, in: close.string), with: " ")
+        }
+        if fits(close, button: button) { return close }
+        for size: CGFloat in [12.5, 12, 11.5, 11, 10.5] {
+            let smaller = NSMutableAttributedString(attributedString: close)
+            let all = NSRange(location: 0, length: smaller.length)
+            close.enumerateAttribute(.font, in: all) { value, range, _ in
+                guard let font = value as? NSFont, let resized = NSFont(descriptor: font.fontDescriptor, size: size) else { return }
+                smaller.addAttribute(.font, value: resized, range: range)
+            }
+            if fits(smaller, button: button) { return smaller }
+        }
+        return nil
     }
 
     private func plainTitle(_ text: String, _ button: NSStatusBarButton) -> NSAttributedString {

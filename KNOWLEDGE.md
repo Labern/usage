@@ -317,3 +317,5 @@ Measured before → after on 730 MB of transcripts (67 files):
   the icon stand in. `/api/status` → `menuBar` gives what's shown, the room and the width needed; `build`, the commit.
 - **Place in the menu bar:** the item has an `autosaveName` and a first preferred position of 0 (beside the system icons).
   Without one, each reinstall put it behind the other apps' icons: the room fell to 267 pt, the text needs 311.
+- When room is short (the battery icon alone takes about 35 pt) the same words are set tighter: single spaces round the
+  separators, then smaller type down to 10.5 pt (`wholeTitle`). Words are never dropped.
