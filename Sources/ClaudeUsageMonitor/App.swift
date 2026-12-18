@@ -68,6 +68,9 @@ struct SyncState: Codable {
     /// learned against the week, claude.ai's split of the week at the last rise,
     /// and the work done outside this Mac's transcripts (ElsewhereUse.swift).
     var weeklyPrecise: Double?
+    /// The session and the top model as finely as claude.ai gives them (Settings › Decimals).
+    var sessionPrecise: Double?
+    var topModelPrecise: Double?
     var weeklyFactor: Double?
     var weekShares: [WeekShare]?
     var elsewhere: [ElsewhereUse]?
@@ -200,6 +203,17 @@ final class UsageMonitor: ObservableObject {
         return syncState.sessionPercent ?? 0
     }
 
+    /// A figure as Settings › Decimals asks for it. A reset (0) or spent (100) allowance stays whole.
+    func shownPercent(_ whole: Double, precise: Double?) -> Double {
+        guard settings.showDecimals, whole > 0, whole < 100, let precise else { return whole }
+        return precise
+    }
+
+    /// The headline number as shown.
+    var headlinePercent: Double {
+        shownPercent(estimatedPercent, precise: hasSession ? syncState.sessionPrecise : syncState.weeklyPrecise)
+    }
+
     /// Does this plan have a five-hour session? Ultra doesn't; nor does any
     /// plan whose usage response stops carrying one. Unknown counts as yes.
     var hasSession: Bool {
@@ -284,7 +298,7 @@ final class UsageMonitor: ObservableObject {
 
     /// "75%"; on Ultra, which has no five-hour session, "[Ultra] 75%": the figure is the week's.
     private var menuBarFigure: String {
-        let figure = String(format: "%.0f%%", estimatedPercent)
+        let figure = percentText(headlinePercent, decimals: settings.showDecimals)
         return !hasSession && syncState.plan?.name == "Ultra" ? ultraTag + figure : figure
     }
 
@@ -492,6 +506,7 @@ final class UsageMonitor: ObservableObject {
         var newWeeklyPercent: Double?
         var newWeeklyResets: Date?
         var newTopModelPercent: Double?
+        var newTopModelPrecise: Double?
         var newTopModelName: String?
         var newTopModelResets: Date?
 
@@ -520,6 +535,7 @@ final class UsageMonitor: ObservableObject {
         if let limits = json["limits"] as? [[String: Any]] {
             for limit in limits where (limit["kind"] as? String) == "weekly_scoped" {
                 newTopModelPercent = (limit["percent"] as? NSNumber)?.doubleValue
+                newTopModelPrecise = (limit["percent_precise"] as? NSNumber)?.doubleValue
                 if let r = limit["resets_at"] as? String { newTopModelResets = UsageAPI.parseDate(r) }
                 if let scope = limit["scope"] as? [String: Any],
                    let model = scope["model"] as? [String: Any] {
@@ -546,6 +562,7 @@ final class UsageMonitor: ObservableObject {
             syncState.weeklyPercent = weekly
             syncState.weeklyResetsAt = newWeeklyResets
             syncState.topModelPercent = newTopModelPercent
+            syncState.topModelPrecise = newTopModelPrecise
             syncState.topModelName = newTopModelName
             syncState.topModelResetsAt = newTopModelResets
             syncState.lastFetchAt = Date()
@@ -588,6 +605,9 @@ final class UsageMonitor: ObservableObject {
         // Leave lastTurnPercentImpact at the calibrated estimate set in read(_:from:).
 
         syncState.sessionPercent = sessionPercent
+        syncState.sessionPrecise = (five?["utilization_precise"] as? NSNumber)?.doubleValue
+        syncState.weeklyPrecise = preciseWeeklyPercent(json)
+        syncState.topModelPrecise = newTopModelPrecise
         syncState.sessionResetsAt = newSessionResets
         syncState.weeklyPercent = newWeeklyPercent
         syncState.weeklyResetsAt = newWeeklyResets
@@ -779,6 +799,7 @@ final class UsageMonitor: ObservableObject {
 
 struct GaugeView: View {
     let percent: Double
+    var decimals = false
     /// When set, the wheel says this instead of the percentage: the week's
     /// reset time once the weekly limit is used up ("Mon 11:00").
     var resets: String? = nil
@@ -806,8 +827,8 @@ struct GaugeView: View {
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .padding(.horizontal, 18)
                 } else {
-                    Text(String(format: "%.0f", percent) + "%")
-                        .font(.system(size: 38, weight: .bold, design: .monospaced))
+                    Text(percentText(percent, decimals: decimals))
+                        .font(.system(size: decimals ? 30 : 38, weight: .bold, design: .monospaced))
                         .foregroundStyle(.white)
                 }
                 Text(resets != nil ? "RESETS" : label)
@@ -1123,7 +1144,7 @@ struct MenuContentView: View {
                 }
 
                 HStack(spacing: 20) {
-                    GaugeView(percent: monitor.estimatedPercent)
+                    GaugeView(percent: monitor.headlinePercent, decimals: monitor.settings.showDecimals)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Session usage")
                             .font(.system(size: 13, weight: .semibold))
@@ -1133,12 +1154,12 @@ struct MenuContentView: View {
                             .foregroundStyle(.white.opacity(0.4))
                             .fixedSize(horizontal: false, vertical: true)
                         if let weekly = monitor.syncState.weeklyPercent {
-                            Text(String(format: "Weekly: %.0f%%", weekly))
+                            Text("Weekly: " + percentText(monitor.shownPercent(weekly, precise: monitor.syncState.weeklyPrecise), decimals: monitor.settings.showDecimals))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.6))
                         }
                         if let top = monitor.syncState.topModelPercent {
-                            Text(String(format: "Top Model: %.0f%%", top))
+                            Text("Top Model: " + percentText(monitor.shownPercent(top, precise: monitor.syncState.topModelPrecise), decimals: monitor.settings.showDecimals))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.6))
                                 .help("Weekly usage of \(monitor.syncState.topModelName ?? "the top model")'s own allowance")

@@ -127,6 +127,8 @@ struct ParadoxPopoverData {
     var weekResetsIn: String? = nil
     /// The weekly limit is used up: the wheel says when it resets, not 0%.
     var weekOut = false
+    /// Settings › Appearance › Decimals.
+    var decimals = false
     /// Settings › Appearance › Plan.
     var planPosition: PlanPosition = .underTitle
     var planUnderTitle: String? { planPosition == .underTitle ? plan : nil }
@@ -241,7 +243,7 @@ struct ParadoxPopoverContent: View {
     }
 
     private var weeklyLine: Text? {
-        data.weekly.map { Text(String(format: "Week %.0f%%", $0)).font(Brand.sans(12)).foregroundColor(Brand.muted) }
+        data.weekly.map { Text("Week " + percentText($0, decimals: data.decimals)).font(Brand.sans(12)).foregroundColor(Brand.muted) }
     }
 
     @ViewBuilder
@@ -307,7 +309,7 @@ struct ParadoxPopoverContent: View {
             } else {
             HStack(alignment: .center, spacing: 28) {
                 VStack(spacing: 14) {
-                GaugeView(percent: data.percent, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED")
+                GaugeView(percent: data.percent, decimals: data.decimals, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED")
                     if let plan = data.planUnderWheel { planCaption(plan) }
                 }
                 Spacer(minLength: 0)
@@ -356,10 +358,10 @@ struct ParadoxPopoverContent: View {
                         }
                     }
                     if let weekly = data.weekly, !data.weekOut {
-                        fact("Weekly", String(format: "%.0f%%", weekly)).padding(.top, 20)
+                        fact("Weekly", percentText(weekly, decimals: data.decimals)).padding(.top, 20)
                     }
                     if let top = data.top {
-                        fact("Top Model", data.topOut == nil ? String(format: "%.0f%%", top) : "Out").padding(.top, 7)
+                        fact("Top Model", data.topOut == nil ? percentText(top, decimals: data.decimals) : "Out").padding(.top, 7)
                         if let back = data.topOut, !back.isEmpty {
                             Text("Back \(back)").font(Brand.sans(13)).foregroundStyle(Brand.muted).padding(.top, 3)
                         }
@@ -476,7 +478,7 @@ struct ParadoxPopoverContent: View {
     /// layout: centred in one stack, or in two columns.
     private var centredDetails: some View {
         VStack(spacing: 0) {
-            GaugeView(percent: data.percent, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED")
+            GaugeView(percent: data.percent, decimals: data.decimals, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED")
             if let plan = data.planUnderWheel { planCaption(plan).padding(.top, 14) }
             if variant == .centredStack {
                 VStack(spacing: 0) {
@@ -539,7 +541,7 @@ struct ParadoxPopoverContent: View {
     }
 
     private func weekRow(_ label: String, _ value: Double) -> some View {
-        textRow(label, String(format: "%.0f%%", value))
+        textRow(label, percentText(value, decimals: data.decimals))
     }
 
     private func textRow(_ label: String, _ value: String) -> some View {
@@ -554,7 +556,7 @@ struct ParadoxPopoverContent: View {
 
     private var centred: some View {
         VStack(spacing: 0) {
-            GaugeView(percent: data.percent, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED").padding(.top, 12)
+            GaugeView(percent: data.percent, decimals: data.decimals, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED").padding(.top, 12)
             if data.newSession != nil { sessionLine.padding(.top, 26) }
             if let weeklyLine { weeklyLine.padding(.top, 7) }
             connect
@@ -583,7 +585,7 @@ struct ParadoxPopoverContent: View {
     private var split: some View {
         VStack(spacing: 0) {
             HStack(spacing: 28) {
-                GaugeView(percent: data.percent, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED")
+                GaugeView(percent: data.percent, decimals: data.decimals, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED")
                 VStack(alignment: .leading, spacing: 8) {
                     if let time = data.newSession {
                         Text("New session").font(Brand.sans(12)).foregroundStyle(Brand.muted)
@@ -620,7 +622,7 @@ struct ParadoxPopoverContent: View {
 
     private var bare: some View {
         VStack(spacing: 0) {
-            GaugeView(percent: data.percent, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED").padding(.top, 12)
+            GaugeView(percent: data.percent, decimals: data.decimals, resets: data.weekOut ? data.weekResets : nil, label: data.weekOnly ? "THIS WEEK" : "USED").padding(.top, 12)
             if data.newSession != nil { sessionLine.padding(.top, 26) }
             connect
             if !data.turns.isEmpty {
@@ -690,13 +692,20 @@ struct ParadoxPopover: View {
                 : sessionRunOutEstimate(percent: monitor.syncState.sessionPercent,
                                         resetsAt: monitor.syncState.sessionResetsAt, capAtReset: false))
             : nil
+        var weeklyShown: Double?, topShown: Double?
+        if showModelUsage, let weekly = monitor.syncState.weeklyPercent {
+            weeklyShown = monitor.shownPercent(weekly, precise: monitor.syncState.weeklyPrecise)
+        }
+        if showModelUsage, let top = monitor.syncState.topModelPercent {
+            topShown = monitor.shownPercent(top, precise: monitor.syncState.topModelPrecise)
+        }
         return ParadoxPopoverData(
-            percent: monitor.estimatedPercent,
+            percent: monitor.headlinePercent,
             newSession: weekOnly ? nil : monitor.syncState.sessionResetsAt?.formatted(date: .omitted, time: .shortened),
             sessionIn: weekOnly ? nil : monitor.syncState.sessionResetsAt.map(durationUntil),
             // Model Usage can be hidden only in Centred; Standard always shows it.
-            weekly: showModelUsage ? monitor.syncState.weeklyPercent : nil,
-            top: showModelUsage ? monitor.syncState.topModelPercent : nil,
+            weekly: weeklyShown,
+            top: topShown,
             topOut: showModelUsage ? monitor.topModelOutText : nil,
             turns: turnRows(newest: newest),
             connectTitle: monitor.isConnected
@@ -715,6 +724,7 @@ struct ParadoxPopover: View {
             weekResets: monitor.weeklyResetText,
             weekResetsIn: monitor.syncState.weeklyResetsAt.map(durationUntil),
             weekOut: weekOut,
+            decimals: monitor.settings.showDecimals,
             planPosition: monitor.settings.planPosition
         )
     }

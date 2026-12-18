@@ -724,6 +724,11 @@ final class MenuBarTextTests: XCTestCase {
         XCTAssertEqual(menuBarCandidates("", separator: "  ›  "), [""])
     }
 
+    func testDecimalsOnlyWhenAskedFor() {
+        XCTAssertEqual(percentText(79, decimals: false), "79%")
+        XCTAssertEqual(percentText(78.1, decimals: true), "78.1%")
+    }
+
     func testUltraGoesBeforeAnyContent() {
         XCTAssertEqual(menuBarCandidates("[Ultra] 75%  ›  Resets Tue 11:00", separator: "  ›  "),
                        ["[Ultra] 75%  ›  Resets Tue 11:00", "75%  ›  Resets Tue 11:00", "[Ultra] 75%", "75%"])

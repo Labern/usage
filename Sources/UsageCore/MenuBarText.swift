@@ -13,3 +13,8 @@ public func menuBarCandidates(_ text: String, separator: String, tag: String = u
         return version.hasPrefix(tag) ? [version, String(version.dropFirst(tag.count))] : [version]
     }
 }
+
+/// "79%", or "78.1%" with Settings › Decimals on.
+public func percentText(_ value: Double, decimals: Bool) -> String {
+    String(format: decimals ? "%.1f%%" : "%.0f%%", value)
+}

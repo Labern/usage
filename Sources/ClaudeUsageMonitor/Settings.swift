@@ -167,6 +167,8 @@ struct AppSettings: Codable {
         set { showPieIcon = newValue != .off; if newValue != .off { useRing = newValue == .ring } }
     }
     var separatorStyle: SeparatorStyle = .chevron
+    /// "78.1%" instead of "79%", in the menu bar and on the main screen.
+    var showDecimals: Bool = false
     var launchAtLogin: Bool = true
 
     static let defaultSettings = AppSettings()
@@ -188,6 +190,7 @@ struct AppSettings: Codable {
         showPieIcon = try c.decodeIfPresent(Bool.self, forKey: .showPieIcon) ?? d.showPieIcon
         useRing = try c.decodeIfPresent(Bool.self, forKey: .useRing) ?? d.useRing
         separatorStyle = try c.decodeIfPresent(SeparatorStyle.self, forKey: .separatorStyle) ?? d.separatorStyle
+        showDecimals = try c.decodeIfPresent(Bool.self, forKey: .showDecimals) ?? d.showDecimals
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
         textScale = try c.decodeIfPresent(Double.self, forKey: .textScale) ?? d.textScale
         showModelUsage = try c.decodeIfPresent(Bool.self, forKey: .showModelUsage) ?? d.showModelUsage

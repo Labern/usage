@@ -204,6 +204,9 @@ struct ParadoxSettingsView: View {
                 row("Plan") {
                     BrandSegment(options: PlanPosition.allCases, label: { $0.label }, selection: bind(\.planPosition))
                 }
+                row("Decimals", detail: "78.1% instead of 79%") {
+                    BrandSwitch(isOn: bind(\.showDecimals), label: "Decimals")
+                }
             }
             .animation(.easeOut(duration: 0.2), value: settings.layout)
 
