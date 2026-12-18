@@ -116,6 +116,7 @@ struct ParadoxSettingsView: View {
     let percent: Double
     var onChange: () -> Void = {}
     var onLoginChange: (Bool) -> Void = { _ in }
+    var onAPICreditsChange: (Bool) -> Void = { _ in }
     var onClose: () -> Void = {}
 
     private func bind<T>(_ keyPath: WritableKeyPath<AppSettings, T>, then: ((T) -> Void)? = nil) -> Binding<T> {
@@ -274,6 +275,9 @@ struct ParadoxSettingsView: View {
                 row("Developer mode", detail: "Shows Credits left, e.g. £11.50/£50") {
                     BrandSwitch(isOn: bind(\.showCredits), label: "Developer mode")
                 }
+                row("API Credits", detail: "Shows API credit left, e.g. $42.50/$50") {
+                    BrandSwitch(isOn: bind(\.showAPICredits, then: onAPICreditsChange), label: "API Credits")
+                }
             }
 
             section("Startup") {
@@ -422,6 +426,7 @@ struct LiveSettingsView: View {
             onLoginChange: { on in
                 if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
             },
+            onAPICreditsChange: { on in if on { monitor.apiCreditsTurnedOn() } },
             onClose: onClose
         )
     }

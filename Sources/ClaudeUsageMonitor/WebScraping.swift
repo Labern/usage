@@ -10,6 +10,15 @@ final class ConnectWindowController: NSObject, WKNavigationDelegate {
     private var webView: WKWebView?
     private var statusLabel: NSTextField?
     var onDone: (() -> Void)?
+    private let startURL: URL
+    private let title: String
+    private let prompt: String
+
+    init(startURL: URL = URL(string: "https://claude.ai/login")!, title: String = "Connect Claude Account",
+         prompt: String = "Log into your Claude account, then click Done. No need to navigate anywhere else.") {
+        self.startURL = startURL; self.title = title; self.prompt = prompt
+        super.init()
+    }
 
     func show() {
         let config = WKWebViewConfiguration()
@@ -33,7 +42,7 @@ final class ConnectWindowController: NSObject, WKNavigationDelegate {
         doneButton.bezelStyle = .rounded
         doneButton.frame = NSRect(x: 12, y: 8, width: 160, height: 28)
 
-        let label = NSTextField(labelWithString: "Log into your Claude account, then click Done. No need to navigate anywhere else.")
+        let label = NSTextField(labelWithString: prompt)
         label.frame = NSRect(x: 182, y: 0, width: totalWidth - 194, height: barHeight)
         label.textColor = .white
         label.font = .systemFont(ofSize: 11)
@@ -52,14 +61,15 @@ final class ConnectWindowController: NSObject, WKNavigationDelegate {
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered, defer: false
         )
-        window.title = "Connect Claude Account"
+        window.title = title
+        window.isReleasedWhenClosed = false
         window.contentView = container
         window.center()
         window.makeKeyAndOrderFront(nil)
         self.window = window
 
         NSApp.activate(ignoringOtherApps: true)
-        webView.load(URLRequest(url: URL(string: "https://claude.ai/login")!))
+        webView.load(URLRequest(url: startURL))
     }
 
     @objc private func doneTapped() {
@@ -68,6 +78,6 @@ final class ConnectWindowController: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        statusLabel?.stringValue = "Log into your Claude account, then click Done. No need to navigate anywhere else."
+        statusLabel?.stringValue = prompt
     }
 }

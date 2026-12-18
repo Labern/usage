@@ -125,6 +125,8 @@ struct AppSettings: Codable {
     /// Minimalist layouts: show "Reset Tokens N" (claude.ai: "Limit resets") in the popover.
     /// The out-of-usage bar still says when resets are available.
     var showResets: Bool = true
+    /// "API Credits" (the Console's balance, X/Y) on the main screen, below Credits. Never in the menu bar.
+    var showAPICredits: Bool = false
     /// Developer mode: "Credits" (usage credits remaining, X/Y) in the popover. On by default.
     var showCredits: Bool = false   // off by default (2026-12-03: the Credits line is a stopgap; to be redesigned)
     var pieColour: PieColour = .modern
@@ -197,6 +199,7 @@ struct AppSettings: Codable {
         planPosition = (try? c.decodeIfPresent(PlanPosition.self, forKey: .planPosition)) ?? d.planPosition
         showBurn = try c.decodeIfPresent(Bool.self, forKey: .showBurn) ?? d.showBurn
         showResets = try c.decodeIfPresent(Bool.self, forKey: .showResets) ?? d.showResets
+        showAPICredits = try c.decodeIfPresent(Bool.self, forKey: .showAPICredits) ?? d.showAPICredits
         showCredits = try c.decodeIfPresent(Bool.self, forKey: .showCredits) ?? d.showCredits
         pieColour = (try? c.decodeIfPresent(PieColour.self, forKey: .pieColour)) ?? d.pieColour
         menuBarLook = (try? c.decodeIfPresent(MenuBarLook.self, forKey: .menuBarLook)) ?? d.menuBarLook

@@ -759,3 +759,39 @@ final class LastPercentTests: XCTestCase {
         XCTAssertTrue(applies(100, hoursAgo: 48))
     }
 }
+
+// MARK: - API credits (the Console's shape, 2026-12-18; made-up amounts)
+
+final class APICreditsTests: XCTestCase {
+    private func json(_ s: String) -> [String: Any] {
+        try! JSONSerialization.jsonObject(with: Data(s.utf8)) as! [String: Any]
+    }
+
+    func testLeftOfGranted_sameFormAsCredits() {
+        // The total is a cent above the grants' sum: each is rounded on its own.
+        let c = parseAPICredits(json("""
+        {"amount":4250,"currency":"USD","tranches":[],"promo_tranches":[
+          {"remaining_amount_minor_units":1250,"granted_amount_minor_units":2000},
+          {"remaining_amount_minor_units":2999,"granted_amount_minor_units":3000}]}
+        """))!
+        XCTAssertEqual(c.summary, "$42.50/$50")
+    }
+
+    func testOnlyTheBalanceWhenGrantsDontAddUp() {
+        let c = parseAPICredits(json("""
+        {"amount":9000,"currency":"USD","tranches":[],"promo_tranches":[
+          {"remaining_amount_minor_units":1000,"granted_amount_minor_units":10000}]}
+        """))!
+        XCTAssertEqual(c.summary, "$90")
+        XCTAssertEqual(parseAPICredits(json(#"{"amount":0,"currency":"USD"}"#))?.summary, "$0")
+        XCTAssertNil(parseAPICredits(json(#"{"error":{}}"#)))
+    }
+
+    func testPicksTheAPIOrganisation() {
+        let orgs: [[String: Any]] = [["uuid": "plan", "capabilities": ["chat", "claude_max"]],
+                                     ["uuid": "console", "capabilities": ["api", "api_individual"]]]
+        XCTAssertEqual(apiOrganizationID(orgs), "console")
+        XCTAssertEqual(apiOrganizationID(orgs, preferred: "plan"), "console")
+        XCTAssertNil(apiOrganizationID([orgs[0]]))
+    }
+}

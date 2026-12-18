@@ -115,6 +115,9 @@ struct ParadoxPopoverData {
     var resetsDetail: String? = nil
     /// Developer mode: usage credits remaining, "£11.50/£50" or "Off".
     var credits: String? = nil
+    /// Settings › API Credits: the Console's balance, "$42.50/$50", or "Sign in".
+    var apiCredits: String? = nil
+    var apiSignIn = false
     /// No session running: the last one ended and claude.ai starts the next
     /// with your next message. The 0% is real, so say why it's 0.
     var noSession = false
@@ -190,6 +193,7 @@ struct ParadoxPopoverContent: View {
     var onSettings: () -> Void = {}
     var onQuit: () -> Void = {}
     var onConnect: () -> Void = {}
+    var onAPISignIn: () -> Void = {}
     var onMark: () -> Void = {}
     /// Test only: Feedback and Manual just above the branding.
     var feedbackManualAboveFooter = false
@@ -373,6 +377,11 @@ struct ParadoxPopoverContent: View {
                     if let credits = data.credits {
                         fact("Credits", credits).padding(.top, hasModelUsage || data.resets != nil ? 7 : 20)
                     }
+                    if let api = data.apiCredits {
+                        fact("API Credits", api)
+                            .onTapGesture { if data.apiSignIn { onAPISignIn() } }
+                            .padding(.top, hasModelUsage || data.resets != nil || data.credits != nil ? 7 : 20)
+                    }
                 }
             }
             .padding(.top, 36)
@@ -524,7 +533,7 @@ struct ParadoxPopoverContent: View {
     }
 
     private var hasModelUsage: Bool { data.weekly != nil || data.top != nil }
-    private var hasWeekBlock: Bool { hasModelUsage || data.resets != nil || data.credits != nil }
+    private var hasWeekBlock: Bool { hasModelUsage || data.resets != nil || data.credits != nil || data.apiCredits != nil }
 
     /// Weekly and Top Model as a small grid: labels share a left edge, the
     /// percentages a right edge, whatever the block's position.
@@ -536,6 +545,9 @@ struct ParadoxPopoverContent: View {
             }
             if let resets = data.resets { textRow("Reset Tokens", "\(resets)").help(data.resetsDetail ?? "") }
             if let credits = data.credits { textRow("Credits", credits) }
+            if let api = data.apiCredits {
+                textRow("API Credits", api).onTapGesture { if data.apiSignIn { onAPISignIn() } }
+            }
         }
         .font(Brand.sans(13))
     }
@@ -717,6 +729,8 @@ struct ParadoxPopover: View {
             resets: monitor.settings.showResets ? monitor.limitResets.flatMap { $0.total > 0 ? $0.total : nil } : nil,
             resetsDetail: monitor.limitResets.map { resetsDescription($0, topModel: monitor.syncState.topModelName) },
             credits: monitor.settings.showCredits ? monitor.credits?.summary : nil,
+            apiCredits: monitor.apiCreditsText,
+            apiSignIn: monitor.apiCreditsFailure == .signedOut,
             noSession: monitor.isConnected && !monitor.syncState.lastFetchFailed && !out && !weekOnly
                 && (monitor.syncState.sessionResetsAt.map { $0 <= monitor.now } ?? true),
             plan: monitor.syncState.plan?.name,
@@ -736,6 +750,7 @@ struct ParadoxPopover: View {
             onSettings: { monitor.openSettings() },
             onQuit: { NSApplication.shared.terminate(nil) },
             onConnect: { monitor.openConnectWindow() },
+            onAPISignIn: { monitor.openAPIConnectWindow() },
             onMark: { NSWorkspace.shared.open(URL(string: "https://paradoxica.co.uk")!) }
             // Feedback and Manual live in Settings, beside its title.
         )

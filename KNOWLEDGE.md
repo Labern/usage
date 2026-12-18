@@ -316,3 +316,6 @@ Measured before → after on 730 MB of transcripts (67 files):
   no room for it all, parts come off the end (`menuBarCandidates`). `/api/status` → `menuBar`, `build`.
 - **Place:** the item has an `autosaveName` and a first preferred position of 0; after that macOS keeps its place.
 - **Main screen:** Weekly, then Top Model, always (Labern, 2026-12-17), also on a plan whose wheel is the week.
+- **API Credits** (Settings › Developer, off by default; main screen below Credits, never the menu bar):
+  `platform.claude.com/api/organizations/{org}/prepaid/credits`, `{org}` being the one with the "api" capability. claude.ai's
+  session is refused there, so it has its own sign-in window and `console-cookies.json` (`APICreditsAPI.swift`).

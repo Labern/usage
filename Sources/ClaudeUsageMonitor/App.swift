@@ -146,6 +146,13 @@ final class UsageMonitor: ObservableObject {
     @Published var limitResets: LimitResets?
     /// Usage credits (claude.ai's `spend`); nil until read.
     @Published var credits: UsageCredits?
+    /// API credits (the Console's balance), read only while Settings › API Credits is on.
+    @Published var apiCredits: UsageCredits?
+    @Published var apiCreditsFailure: APICreditsAPI.Failure?
+    var apiCreditsCheckedAt: Date?
+    let apiConnectController = ConnectWindowController(
+        startURL: APICreditsAPI.signInURL, title: "Sign in to the Claude Console",
+        prompt: "Sign in to the Claude Console, then click Done. No need to navigate anywhere else.")
     @Published var recentTurns: [TurnUsage] = []
     @Published var turnCount: Int = 0
     /// Reference "now" the RECENT TURNS relative-time labels are measured
@@ -318,6 +325,9 @@ final class UsageMonitor: ObservableObject {
             elsewhere.append("\(use.name) +\(percent)%, \(relativeTime(use.timestamp))")
         }
         dict["elsewhere"] = elsewhere
+        // Whether the API Credits row works, never the amount: this answers on the local network.
+        dict["apiCredits"] = !settings.showAPICredits ? "off"
+            : apiCreditsFailure.map { "\($0)" } ?? (apiCredits == nil ? "waiting" : "ok")
         if let plan = syncState.plan { dict["plan"] = plan.name }
         if weeklyExhausted, let week = weeklyResetText { dict["weeklyResets"] = week }
         if let weekly = syncState.weeklyPercent { dict["weeklyPercent"] = weekly }
@@ -424,6 +434,7 @@ final class UsageMonitor: ObservableObject {
     func refreshNow() {
         isFetching = true
         now = Date()
+        refreshAPICredits()
         UsageAPI.fetchRawUsageJSON { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self else { return }
