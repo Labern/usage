@@ -285,7 +285,7 @@ final class UsageMonitor: ObservableObject {
     /// "75%"; on Ultra, which has no five-hour session, "[Ultra] 75%": the figure is the week's.
     private var menuBarFigure: String {
         let figure = String(format: "%.0f%%", estimatedPercent)
-        return !hasSession && syncState.plan?.name == "Ultra" ? "[Ultra] " + figure : figure
+        return !hasSession && syncState.plan?.name == "Ultra" ? ultraTag + figure : figure
     }
 
     func persistSettings() { saveSettings(settings) }

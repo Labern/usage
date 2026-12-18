@@ -723,4 +723,9 @@ final class MenuBarTextTests: XCTestCase {
                        ["75%  ›  Resets Tue 11:00  ›  Fable out", "75%  ›  Resets Tue 11:00", "75%"])
         XCTAssertEqual(menuBarCandidates("", separator: "  ›  "), [""])
     }
+
+    func testUltraGoesBeforeAnyContent() {
+        XCTAssertEqual(menuBarCandidates("[Ultra] 75%  ›  Resets Tue 11:00", separator: "  ›  "),
+                       ["[Ultra] 75%  ›  Resets Tue 11:00", "75%  ›  Resets Tue 11:00", "[Ultra] 75%", "75%"])
+    }
 }
