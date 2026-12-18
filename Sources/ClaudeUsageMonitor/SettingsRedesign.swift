@@ -114,6 +114,8 @@ struct ParadoxSettingsView: View {
     /// What the menu bar shows with these settings.
     let menuBarText: String
     let percent: Double
+    /// What "Next session" adds to the menu bar: the week's reset on a plan without a session.
+    var nextSessionExample = "New session at 23:29"
     var onChange: () -> Void = {}
     var onLoginChange: (Bool) -> Void = { _ in }
     var onAPICreditsChange: (Bool) -> Void = { _ in }
@@ -248,7 +250,7 @@ struct ParadoxSettingsView: View {
                 }
                 row("Percentage") { BrandSwitch(isOn: bind(\.showPercent), label: "Percentage") }
                 row("Last turn", detail: "\(sepGlyph) +0.41% last turn", cut: "Too small to read in the menu bar; the popover lists every turn.") { BrandSwitch(isOn: bind(\.showLastTurn), label: "Last turn") }
-                row("Next session", detail: "\(sepGlyph) New session at 23:29") {
+                row("Next session", detail: "\(sepGlyph) \(nextSessionExample)") {
                     BrandSwitch(isOn: bind(\.showNextSession), label: "Next session")
                 }
                 row("Separator", cut: "Four near-identical marks for a gap most people never notice. Keep ›.") {
@@ -422,6 +424,8 @@ struct LiveSettingsView: View {
             settings: $monitor.settings,
             menuBarText: monitor.menuBarText,
             percent: monitor.estimatedPercent,
+            nextSessionExample: monitor.hasSession ? "New session at 23:29"
+                : "Resets \(monitor.weeklyResetText ?? "Tue 11:00")",
             onChange: { monitor.persistSettings() },
             onLoginChange: { on in
                 if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }

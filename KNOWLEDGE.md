@@ -319,3 +319,10 @@ Measured before → after on 730 MB of transcripts (67 files):
 - **API Credits** (Settings › Developer, off by default; main screen below Credits, never the menu bar):
   `platform.claude.com/api/organizations/{org}/prepaid/credits`, `{org}` being the one with the "api" capability. claude.ai's
   session is refused there, so it has its own sign-in window and `console-cookies.json` (`APICreditsAPI.swift`).
+
+## Sign-in windows (2026-12-18)
+
+- The Console's sign-in page offers Google or email. "Continue with Google" opens a pop-up: `ConnectWindowController`
+  must be the web view's `uiDelegate` and return a view from `createWebViewWith`, or the button does nothing.
+- A menu bar app has no Edit menu, so ⌘V does nothing in a web view (the emailed code couldn't be pasted).
+  `UsageMain.editingMenu()` supplies one; it is never visible.

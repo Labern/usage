@@ -1632,7 +1632,26 @@ enum UsageMain {
         }
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
+        app.mainMenu = editingMenu()
         app.run()
+    }
+
+    /// Never on show (a menu bar app has no menus), but ⌘V, ⌘C, ⌘X, ⌘A and ⌘Z only
+    /// work in the sign-in windows when the app has an Edit menu that carries them.
+    @MainActor
+    private static func editingMenu() -> NSMenu {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let main = NSMenu()
+        main.addItem(withTitle: "", action: nil, keyEquivalent: "")     // the app's own menu comes first
+        let item = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
+        item.submenu = edit
+        main.addItem(item)
+        return main
     }
 }
 
