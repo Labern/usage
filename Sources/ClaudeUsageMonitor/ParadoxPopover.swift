@@ -682,6 +682,14 @@ struct ParadoxPopover: View {
                     impact: String(format: "+%.2f%%", use.percent))
                 rows.append((at: use.timestamp, row: row))
             }
+        } else {
+            for entry in monitor.syncState.sessionElsewhere?.entries ?? [] {
+                let row = ParadoxPopoverData.Turn(
+                    id: entry.id, model: elsewhereDefaultName,
+                    ago: relativeTime(entry.lastAt, relativeTo: monitor.now),
+                    impact: String(format: "+%.2f%%", entry.percent))
+                rows.append((at: entry.lastAt, row: row))
+            }
         }
         return rows.sorted { $0.at > $1.at }.prefix(5).map { $0.row }
     }

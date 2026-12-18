@@ -74,6 +74,9 @@ struct SyncState: Codable {
     var weeklyFactor: Double?
     var weekShares: [WeekShare]?
     var elsewhere: [ElsewhereUse]?
+    /// The same for plans with a session: use outside this Mac's Claude Code (app, web,
+    /// phone), read from the session's percentage (ElsewhereUsage.swift).
+    var sessionElsewhere: ElsewhereUsage?
 
     static let empty = SyncState()
 }
@@ -598,7 +601,17 @@ final class UsageMonitor: ObservableObject {
             newPercent: sessionPercent,
             newResetsAt: newSessionResets
         )
-        if let d = delta, d > 0 {
+        // A rise with no recent Claude Code turn came from the Claude app, the web or
+        // a phone: it gets its own row, and must not be credited to (or calibrated
+        // against) the last Claude Code turn, however many hours old that is.
+        let fetchedAt = Date()
+        let isLocal = ElsewhereUsage.isLocal(turnAt: lastTurn?.timestamp, now: fetchedAt)
+        var elsewhere = syncState.sessionElsewhere ?? ElsewhereUsage()
+        elsewhere.observe(percent: sessionPercent, resetsAt: newSessionResets,
+                          localTurnAt: lastTurn?.timestamp, now: fetchedAt)
+        syncState.sessionElsewhere = elsewhere
+
+        if let d = delta, d > 0, isLocal {
             // API percent genuinely ticked up. Update the calibration factor from
             // observed (API delta / accumulated local cost) and record actual delta.
             if syncState.accumulatedWeightedCost > 0 {

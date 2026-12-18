@@ -20,7 +20,7 @@ public struct ElsewhereUse: Codable, Equatable {
     }
 }
 
-public let elsewhereDefaultName = "Claude app"
+public let elsewhereDefaultName = "Claude app / web"
 
 /// One row of claude.ai's own split of the week ("Chats", "Cowork", "Claude Code").
 public struct WeekShare: Codable, Equatable {
