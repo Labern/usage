@@ -59,6 +59,16 @@ enum UsageAPI {
     }
 
     static func fetchRawUsageJSON(completion: @escaping (Result<[String: Any], Error>) -> Void) {
+        fetchJSON(path: "/usage?cedar_ember=1", completion: completion)   // cedar_ember=1: include limit resets (what claude.ai/settings/usage asks for)
+    }
+
+    /// The organisation record: its `rate_limit_tier` names the plan.
+    static func fetchOrganizationJSON(completion: @escaping (Result<[String: Any], Error>) -> Void) {
+        fetchJSON(path: "", completion: completion)
+    }
+
+    /// GET claude.ai/api/organizations/{org}<path> with the saved session.
+    private static func fetchJSON(path: String, completion: @escaping (Result<[String: Any], Error>) -> Void) {
         let jar = loadCookieJar()
         guard !jar.isEmpty else {
             completion(.failure(NSError(domain: "UsageAPI", code: 1, userInfo: [NSLocalizedDescriptionKey: "No saved session — connect your account first."])))
@@ -72,7 +82,7 @@ enum UsageAPI {
         let orgId = orgCookie.value
         let cookieHeader = jar.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
 
-        guard let url = URL(string: "https://claude.ai/api/organizations/\(orgId)/usage") else {
+        guard let url = URL(string: "https://claude.ai/api/organizations/\(orgId)\(path)") else {
             completion(.failure(NSError(domain: "UsageAPI", code: 3, userInfo: [NSLocalizedDescriptionKey: "Bad URL"])))
             return
         }

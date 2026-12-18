@@ -419,3 +419,379 @@ final class TargetWindowXTests: XCTestCase {
         XCTAssertEqual(x, 0, accuracy: 0.5)
     }
 }
+
+// Lines as Claude Code 2.1.334 wrote them when the 5-hour limit was hit (2026-12-02).
+final class LimitEventTests: XCTestCase {
+    let wrapUp = #"{"type":"user","isMeta":true,"usageLimitNote":"wrap_up","timestamp":"2026-12-02T23:00:39.060Z","message":{"role":"user","content":"[Usage limit reached; …]"}}"#
+    let reached = #"{"type":"assistant","timestamp":"2026-12-02T23:03:15.583Z","apiError":"usage_limit_reached","error":"rate_limit","isApiErrorMessage":true,"quotaLimits":{"status":"rejected","resetsAt":1796254200,"rateLimitType":"five_hour","overageStatus":"rejected","upgradePaths":["upgrade_plan","overage"]},"message":{"model":"<synthetic>","role":"assistant"}}"#
+
+    func testWrapUp() {
+        let e = parseLimitEvent(fromLine: wrapUp)
+        XCTAssertEqual(e?.kind, .wrapUp)
+        XCTAssertEqual(e?.timestamp, parseUsageDate("2026-12-02T23:00:39.060Z"))
+    }
+
+    func testReached() {
+        let e = parseLimitEvent(fromLine: reached)
+        XCTAssertEqual(e?.kind, .reached)
+        XCTAssertEqual(e?.resetsAt, Date(timeIntervalSince1970: 1796254200))
+        XCTAssertEqual(e?.limitType, "five_hour")
+        XCTAssertEqual(limitTypeName(e?.limitType), "session")
+    }
+
+    func testRelease() {
+        let e = parseLimitEvent(fromLine: #"{"type":"user","isMeta":true,"usageLimitNote":"release","timestamp":"2026-12-02T23:03:15.211Z"}"#)
+        XCTAssertEqual(e?.kind, .release)
+    }
+
+    func testOrdinaryLineIsNotALimit() {
+        XCTAssertNil(parseLimitEvent(fromLine: #"{"type":"user","message":{"content":"the usage limit page"}}"#))
+    }
+
+    // Ultra, 2026-12-17: Fable spent, week at 73%, and the popover said "Tokens < 0".
+    private let now = parseUsageDate("2026-12-17T11:28:00.000Z")!
+    private func event(_ type: String?, _ kind: LimitEvent.Kind = .reached) -> LimitEvent {
+        LimitEvent(kind: kind, timestamp: now.addingTimeInterval(-4 * 3600),
+                   resetsAt: kind == .reached ? now.addingTimeInterval(5 * 86_400) : nil, limitType: type, sessionPath: "")
+    }
+    private func figures(hasSession: Bool = false, session: Double? = nil, week: Double?, fetched: TimeInterval = -60) -> LimitFigures {
+        LimitFigures(fetchedAt: now.addingTimeInterval(fetched), hasSession: hasSession, sessionPercent: session,
+                     sessionResetsAt: nil, weeklyPercent: week, weeklyResetsAt: now.addingTimeInterval(5 * 86_400))
+    }
+
+    func testTopModelSpent_isNotOutOfUsage() {
+        for type in ["seven_day_opus", "seven_day_overage_included"] {
+            XCTAssertFalse(limitStillApplies(event(type), figures: figures(week: 73, fetched: -86_400), now: now))
+        }
+    }
+
+    func testWeekLeft_clearsAnyReportedLimitWithoutASession() {
+        for type in ["five_hour", "seven_day", "something_new", nil] {
+            XCTAssertFalse(limitStillApplies(event(type), figures: figures(week: 73), now: now))
+        }
+        XCTAssertFalse(limitStillApplies(event(nil, .wrapUp), figures: figures(week: 73), now: now))
+    }
+
+    func testRealLimitsStillShow() {
+        XCTAssertTrue(limitStillApplies(event("seven_day"), figures: figures(week: 100), now: now))
+        XCTAssertTrue(limitStillApplies(event("five_hour"), figures: figures(hasSession: true, session: 100, week: 40), now: now))
+        // Not fetched since the limit was hit: Claude Code's word stands.
+        XCTAssertTrue(limitStillApplies(event("seven_day"), figures: figures(week: 73, fetched: -86_400), now: now))
+    }
+
+    func testSessionReset_clearsASessionLimit() {
+        XCTAssertFalse(limitStillApplies(event("five_hour"), figures: figures(hasSession: true, session: 3, week: 99), now: now))
+    }
+
+}
+
+// MARK: - Limit resets and credits (shapes from the live claude.ai response, 2026-12-03)
+
+final class ResetsCreditsTests: XCTestCase {
+    private func json(_ s: String) -> [String: Any] {
+        try! JSONSerialization.jsonObject(with: Data(s.utf8)) as! [String: Any]
+    }
+    private let now = parseUsageDate("2026-12-03T09:00:00Z")!
+
+    func testThreeResets_oneFullTwoModel() {
+        let j = json("""
+        {"cedar_ember":{"grants":[
+          {"resets_left":1,"paused":false,"ends_at":"2026-12-10T22:00:00+00:00","clears":["five_hour","seven_day"],"gives_back_weekly":false},
+          {"resets_left":1,"paused":false,"ends_at":"2027-03-09T07:59:00+00:00","clears":["five_hour","seven_day_overage_included"],"gives_back_weekly":true},
+          {"resets_left":1,"paused":false,"ends_at":"2027-03-09T07:59:00+00:00","clears":["five_hour","seven_day_overage_included"],"gives_back_weekly":true}
+        ]}}
+        """)
+        let r = parseLimitResets(j, now: now)!
+        XCTAssertEqual(r.total, 3)
+        XCTAssertEqual(r.groups.map(\.kind), [.full, .model])
+        XCTAssertEqual(r.groups.map(\.count), [1, 2])
+        XCTAssertEqual(r.soonestExpiry, parseUsageDate("2026-12-10T22:00:00+00:00"))
+    }
+
+    func testUsedExpiredAndPausedResetsDontCount() {
+        let j = json("""
+        {"cedar_ember":{"grants":[
+          {"resets_left":0,"ends_at":"2027-01-01T00:00:00Z","clears":["seven_day"]},
+          {"resets_left":1,"ends_at":"2026-12-01T00:00:00Z","clears":["seven_day"]},
+          {"resets_left":1,"paused":true,"ends_at":"2027-01-01T00:00:00Z","clears":["seven_day"]}
+        ]}}
+        """)
+        XCTAssertEqual(parseLimitResets(j, now: now)?.total, 0)
+    }
+
+    func testNoResetsBlock_isNil() {
+        XCTAssertNil(parseLimitResets(json(#"{"five_hour":{}}"#), now: now))
+    }
+
+    func testCreditsOff() {
+        let c = parseUsageCredits(json("""
+        {"spend":{"enabled":false,"balance":null,"used":{"currency":"GBP","amount_minor":0,"exponent":2},
+                  "limit":{"currency":"GBP","amount_minor":0,"exponent":2}}}
+        """))!
+        XCTAssertEqual(c.summary, "Off")
+    }
+
+    func testCreditsRemainingOfCap() {
+        let c = parseUsageCredits(json("""
+        {"spend":{"enabled":true,"used":{"currency":"GBP","amount_minor":3850,"exponent":2},
+                  "limit":{"currency":"GBP","amount_minor":5000,"exponent":2}}}
+        """))!
+        XCTAssertEqual(c.remainingMinor, 1150)
+        XCTAssertEqual(c.summary, "£11.50/£50")
+    }
+}
+
+
+final class LineScanTests: XCTestCase {
+    func testForEachLineLeavesHalfWrittenLine() {
+        let data = Data("a\n\nbc\npartial".utf8)
+        var lines: [String] = []
+        let consumed = JSONL.forEachLine(in: data) { lines.append(String(decoding: $0, as: UTF8.self)) }
+        XCTAssertEqual(lines, ["a", "bc"])
+        XCTAssertEqual(consumed, 6)                     // "a\n\nbc\n": "partial" waits for its newline
+        var rest: [String] = []
+        XCTAssertEqual(JSONL.forEachLine(in: data, from: consumed) { rest.append(String(decoding: $0, as: UTF8.self)) }, 0)
+        XCTAssertTrue(rest.isEmpty)
+    }
+
+    func testBytesAndStringParseTheSame() {
+        let line = #"{"type":"assistant","timestamp":"2026-12-03T09:00:00.123Z","message":{"id":"m1","model":"claude-opus-5-5","usage":{"input_tokens":10,"output_tokens":20,"cache_read_input_tokens":30}}}"#
+        let a = parseTurnUsage(fromLine: line)
+        let b = JSONL.withBytes(line) { parseTurnUsage(fromBytes: $0) }
+        XCTAssertNotNil(a)
+        XCTAssertEqual(a?.id, b?.id)
+        XCTAssertEqual(a?.cacheRead, 30)
+        XCTAssertEqual(a?.timestamp, b?.timestamp)
+        XCTAssertNil(parseTurnUsage(fromLine: #"{"type":"user","message":{"content":"usage"}}"#))
+    }
+
+    func testContains() {
+        JSONL.withBytes("xx\"usage\"yy") { XCTAssertTrue(JSONL.contains($0, Array("\"usage\"".utf8))) }
+        JSONL.withBytes("") { XCTAssertFalse(JSONL.contains($0, Array("a".utf8))) }
+    }
+}
+
+
+final class FastDateTests: XCTestCase {
+    /// The hand-written parser must agree with Foundation's formatters to the microsecond.
+    func testMatchesFoundation() {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = ISO8601DateFormatter()
+        for s in ["2026-06-18T00:37:42.925Z", "2024-02-29T23:59:59.001Z", "1999-12-31T00:00:00.5Z"] {
+            XCTAssertEqual(parseUsageDate(s)!.timeIntervalSince1970, iso.date(from: s)!.timeIntervalSince1970, accuracy: 1e-6, s)
+        }
+        for s in ["2026-12-10T22:00:00+00:00", "2026-12-03T09:00:00Z", "2026-03-29T01:30:00+05:30", "2026-01-01T00:00:00-08:00"] {
+            XCTAssertEqual(parseUsageDate(s)!.timeIntervalSince1970, plain.date(from: s)!.timeIntervalSince1970, accuracy: 1e-6, s)
+        }
+        let micro = parseUsageDate("2026-06-18T03:39:59.404516+00:00")!
+        XCTAssertEqual(micro.timeIntervalSince1970, plain.date(from: "2026-06-18T03:39:59+00:00")!.timeIntervalSince1970 + 0.404516, accuracy: 1e-6)
+        XCTAssertNil(parseUsageDate("not a date"))
+        XCTAssertNil(parseUsageDate("2026-13-01T00:00:00Z"))
+    }
+}
+
+
+final class RecentBurnTests: XCTestCase {
+    func testPaceOfLastHalfHour() {
+        let now = Date()
+        // 6% used in the last 30 min (0.2% per minute), 40% used: 60% left -> 300 min.
+        let impacts = [(now.addingTimeInterval(-60), 3.0), (now.addingTimeInterval(-1200), 3.0),
+                       (now.addingTimeInterval(-7200), 50.0)]          // outside the window: ignored
+        let t = recentBurnEstimate(percent: 40, impacts: impacts, complete: true, now: now)!
+        XCTAssertEqual(t.timeIntervalSince(now), 300 * 60, accuracy: 1)
+    }
+    func testIdleIsNil() {
+        let now = Date()
+        XCTAssertNil(recentBurnEstimate(percent: 10, impacts: [(now.addingTimeInterval(-4000), 2)], complete: true, now: now))
+    }
+    func testFullListUsesOldestTurn() {
+        let now = Date()
+        // List full: 10 turns of 1% over the last 10 minutes -> 1% per minute, 50% left -> 50 min.
+        let impacts = (0..<10).map { (now.addingTimeInterval(-Double($0) * 60 - 60), 1.0) }
+        let t = recentBurnEstimate(percent: 50, impacts: impacts, complete: false, now: now)!
+        XCTAssertEqual(t.timeIntervalSince(now), 50 * 60, accuracy: 1)
+    }
+}
+
+// MARK: - Plans
+
+final class PlanTests: XCTestCase {
+
+    func testUltra_fromOrganizationRecord() {
+        let org: [String: Any] = ["rate_limit_tier": "default_claude_max_20x",
+                                  "analytics_subscription_plan": "claude_max 20x",
+                                  "capabilities": ["chat", "claude_max"]]
+        let plan = parsePlan(organization: org)
+        XCTAssertEqual(plan?.name, "Ultra")   // Claude's own app calls max_20x Ultra
+        XCTAssertEqual(plan?.hasSessionLimit, true)
+    }
+
+    func testPlanName_neverDecidesSessions() {
+        // Ultra has a five-hour session; only the usage response can say a plan has none.
+        let plan = parsePlan(organization: ["rate_limit_tier": "default_claude_ultra", "capabilities": ["chat"]])
+        XCTAssertEqual(plan?.name, "Ultra")
+        XCTAssertEqual(plan?.hasSessionLimit, true)
+    }
+
+    func testOtherPlans() {
+        XCTAssertEqual(planName(from: "default_claude_max_5x"), "Max")
+        XCTAssertEqual(planName(from: "default_claude_pro"), "Pro")
+        XCTAssertEqual(planName(from: "chat claude_pro"), "Pro")
+        XCTAssertEqual(planName(from: "claude_team"), "Team")
+        XCTAssertNil(planName(from: "chat"))
+    }
+
+    func testUnknownRecord_returnsNil() {
+        XCTAssertNil(parsePlan(organization: ["capabilities": ["chat"]]))
+    }
+
+    func testPlanFromUsageTierStamp() {
+        let json: [String: Any] = ["cedar_ember": ["event_props": ["tier": "claude_max_20x"]]]
+        XCTAssertEqual(parsePlan(usage: json)?.name, "Ultra")
+    }
+
+    func testUsageHasSession() {
+        XCTAssertTrue(usageHasSession(["five_hour": ["utilization": 0]]))
+        XCTAssertTrue(usageHasSession(["five_hour": NSNull(), "limits": [["kind": "session"]]]))
+        XCTAssertFalse(usageHasSession(["five_hour": NSNull(), "limits": [["kind": "weekly_all"]]]))
+        XCTAssertFalse(usageHasSession([:]))
+    }
+
+    func testResetMoment_todayIsTimeOnly_laterHasDay() {
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+        let later = now.addingTimeInterval(3 * 86_400)
+        XCTAssertFalse(resetMomentText(now.addingTimeInterval(60), now: now).isEmpty)
+        let weekday = later.formatted(.dateTime.weekday(.abbreviated))
+        XCTAssertTrue(resetMomentText(later, now: now).contains(weekday))
+    }
+}
+
+// MARK: - Work done outside this Mac's transcripts (shapes from the live response, 2026-12-17)
+
+final class ElsewhereUseTests: XCTestCase {
+    private let now = parseUsageDate("2026-12-17T13:00:00.000Z")!
+    private func shares(_ code: Double, _ chat: Double, _ cowork: Double) -> [WeekShare] {
+        [WeekShare(key: "claude_code", name: "Claude Code", percent: code), WeekShare(key: "chat", name: "Chats", percent: chat),
+         WeekShare(key: "cowork", name: "Cowork", percent: cowork)]
+    }
+
+    func testParsesTheLiveShape() throws {
+        let text = #"{"seven_day":{"utilization":74,"utilization_precise":73.4},"seven_day_breakdown":{"rows":[{"key":"claude_code","display_name":"Claude Code","percent_of_limit":40,"percent":54},{"key":"chat","display_name":"Chats","percent_of_limit":10,"percent":14},{"key":"cowork","display_name":"Cowork","percent_of_limit":24,"percent":32}]}}"#
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        XCTAssertEqual(try XCTUnwrap(preciseWeeklyPercent(json)), 73.4, accuracy: 0.001)
+        XCTAssertEqual(parseWeekShares(json), shares(40, 10, 24))
+    }
+
+    func testARiseWithNoLocalTurns_isAllElsewhere() throws {
+        XCTAssertEqual(try XCTUnwrap(elsewherePercent(rise: 0.3, localCost: 0, factor: nil)), 0.3, accuracy: 0.001)
+    }
+
+    func testLocalTurnsAreTakenOff() throws {
+        XCTAssertNil(elsewherePercent(rise: 0.2, localCost: 2, factor: 0.1))
+        XCTAssertEqual(try XCTUnwrap(elsewherePercent(rise: 0.5, localCost: 2, factor: 0.1)), 0.3, accuracy: 0.001)
+        XCTAssertNil(elsewherePercent(rise: 0.5, localCost: 2, factor: nil))
+    }
+
+    func testNamedAfterTheRowThatMoved() {
+        XCTAssertEqual(elsewhereName(previous: shares(40, 10, 24), current: shares(40, 10, 25), hadLocalTurns: false), "Cowork")
+        XCTAssertNil(elsewhereName(previous: shares(40, 10, 24), current: shares(41, 10, 24), hadLocalTurns: true))
+        XCTAssertNil(elsewhereName(previous: shares(40, 10, 24), current: shares(40, 10, 24), hadLocalTurns: false))
+    }
+
+    func testOneStretchIsOneRow() {
+        var list = addingElsewhere(0.1, name: nil, at: now, to: [])
+        list = addingElsewhere(0.2, name: "Cowork", at: now.addingTimeInterval(60), to: list)
+        XCTAssertEqual(list.count, 1)
+        XCTAssertEqual(list[0].name, "Cowork")
+        XCTAssertEqual(list[0].percent, 0.3, accuracy: 0.001)
+        list = addingElsewhere(0.1, name: "Chats", at: now.addingTimeInterval(120), to: list)
+        list = addingElsewhere(0.1, name: "Chats", at: now.addingTimeInterval(3600), to: list)
+        XCTAssertEqual(list.map(\.name), ["Chats", "Chats", "Cowork"])
+    }
+
+    func testFactorLeansTowardsTheLowerReadings() throws {
+        XCTAssertEqual(learnedWeeklyFactor(previous: nil, rise: 0.2, localCost: 2), 0.1)
+        XCTAssertEqual(try XCTUnwrap(learnedWeeklyFactor(previous: 0.1, rise: 1, localCost: 2)), 0.12, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(learnedWeeklyFactor(previous: 0.1, rise: 0.1, localCost: 2)), 0.085, accuracy: 0.001)
+    }
+}
+
+final class MenuBarTextTests: XCTestCase {
+    func testPartsComeOffTheEnd() {
+        XCTAssertEqual(menuBarCandidates("75%  ›  Resets Tue 11:00  ›  Fable out", separator: "  ›  "),
+                       ["75%  ›  Resets Tue 11:00  ›  Fable out", "75%  ›  Resets Tue 11:00", "75%"])
+        XCTAssertEqual(menuBarCandidates("", separator: "  ›  "), [""])
+    }
+
+    func testDecimalsOnlyWhenAskedFor() {
+        XCTAssertEqual(percentText(79, decimals: false), "79%")
+        XCTAssertEqual(percentText(78.1, decimals: true), "78.1%")
+    }
+
+    func testUltraGoesBeforeAnyContent() {
+        XCTAssertEqual(menuBarCandidates("[Ultra] 75%  ›  Resets Tue 11:00", separator: "  ›  "),
+                       ["[Ultra] 75%  ›  Resets Tue 11:00", "75%  ›  Resets Tue 11:00", "[Ultra] 75%", "75%"])
+    }
+}
+
+final class LastPercentTests: XCTestCase {
+    func testReads99UntilReallySpent() {
+        XCTAssertEqual(usedPercent(["utilization": 100, "utilization_precise": 99.1]), 99)
+        XCTAssertEqual(usedPercent(["utilization": 100, "utilization_precise": 100]), 100)
+        XCTAssertEqual(usedPercent(["utilization": 79, "utilization_precise": 78.1]), 79)
+        XCTAssertEqual(usedPercent(["utilization": 100, "utilization_precise": NSNull()]), 100)
+        XCTAssertEqual(usedPercent(["utilization": 100, "utilization_precise": 99.6, "locked_reason": "limit"]), 100)
+        XCTAssertEqual(usedPercent(["percent": 100, "percent_precise": 99.5], whole: "percent", precise: "percent_precise"), 99)
+        XCTAssertNil(usedPercent([:]))
+    }
+
+    func testAnOldWrapUpDoesNotMean99IsOut() {
+        let now = parseUsageDate("2026-12-21T12:00:00.000Z")!
+        func applies(_ week: Double, hoursAgo: Double) -> Bool {
+            let event = LimitEvent(kind: .wrapUp, timestamp: now.addingTimeInterval(-hoursAgo * 3600), resetsAt: nil, limitType: nil, sessionPath: "")
+            let figures = LimitFigures(fetchedAt: now, hasSession: false, sessionPercent: nil, sessionResetsAt: nil,
+                                       weeklyPercent: week, weeklyResetsAt: now.addingTimeInterval(86_400))
+            return limitStillApplies(event, figures: figures, now: now)
+        }
+        XCTAssertFalse(applies(99, hoursAgo: 48))
+        XCTAssertTrue(applies(99, hoursAgo: 0.1))
+        XCTAssertTrue(applies(100, hoursAgo: 48))
+    }
+}
+
+// MARK: - API credits (the Console's shape, 2026-12-18; made-up amounts)
+
+final class APICreditsTests: XCTestCase {
+    private func json(_ s: String) -> [String: Any] {
+        try! JSONSerialization.jsonObject(with: Data(s.utf8)) as! [String: Any]
+    }
+
+    func testLeftOfGranted_sameFormAsCredits() {
+        // The total is a cent above the grants' sum: each is rounded on its own.
+        let c = parseAPICredits(json("""
+        {"amount":4250,"currency":"USD","tranches":[],"promo_tranches":[
+          {"remaining_amount_minor_units":1250,"granted_amount_minor_units":2000},
+          {"remaining_amount_minor_units":2999,"granted_amount_minor_units":3000}]}
+        """))!
+        XCTAssertEqual(c.summary, "$42.50/$50")
+    }
+
+    func testOnlyTheBalanceWhenGrantsDontAddUp() {
+        let c = parseAPICredits(json("""
+        {"amount":9000,"currency":"USD","tranches":[],"promo_tranches":[
+          {"remaining_amount_minor_units":1000,"granted_amount_minor_units":10000}]}
+        """))!
+        XCTAssertEqual(c.summary, "$90")
+        XCTAssertEqual(parseAPICredits(json(#"{"amount":0,"currency":"USD"}"#))?.summary, "$0")
+        XCTAssertNil(parseAPICredits(json(#"{"error":{}}"#)))
+    }
+
+    func testPicksTheAPIOrganisation() {
+        let orgs: [[String: Any]] = [["uuid": "plan", "capabilities": ["chat", "claude_max"]],
+                                     ["uuid": "console", "capabilities": ["api", "api_individual"]]]
+        XCTAssertEqual(apiOrganizationID(orgs), "console")
+        XCTAssertEqual(apiOrganizationID(orgs, preferred: "plan"), "console")
+        XCTAssertNil(apiOrganizationID([orgs[0]]))
+    }
+}

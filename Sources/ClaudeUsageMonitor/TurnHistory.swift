@@ -43,6 +43,7 @@ final class TurnHistoryAnalyzer: ObservableObject {
         ) else { return [] }
 
         var results: [TurnHistoryEntry] = []
+        var assistantLines = 0, parsedLines = 0   // Sentinel: if Claude Code's format moves, these part ways.
 
         for projectDir in projectDirs {
             guard projectDir.hasDirectoryPath else { continue }
@@ -58,13 +59,13 @@ final class TurnHistoryAnalyzer: ObservableObject {
                    let modDate = attrs[.modificationDate] as? Date, modDate < cutoff {
                     continue
                 }
-                guard let content = try? String(contentsOf: file, encoding: .utf8) else { continue }
+                guard let data = JSONL.mapped(file) else { continue }
                 var seenIDs = Set<String>()
-                for line in content.split(separator: "\n") {
-                    guard let turn = parseTurnUsage(fromLine: String(line), sessionPath: file.path) else { continue }
-                    guard turn.timestamp >= cutoff else { continue }
-                    guard !seenIDs.contains(turn.id) else { continue }
-                    seenIDs.insert(turn.id)
+                JSONL.forEachLine(in: data) { line in
+                    if JSONL.isAssistantLine(line) { assistantLines += 1 }
+                    guard let turn = parseTurnUsage(fromBytes: line, sessionPath: file.path) else { return }
+                    parsedLines += 1
+                    guard turn.timestamp >= cutoff, seenIDs.insert(turn.id).inserted else { return }
                     results.append(TurnHistoryEntry(
                         id: turn.id, timestamp: turn.timestamp, projectLabel: label, model: turn.model,
                         weightedCost: turn.weightedCost, freshTokens: turn.freshTokens,
@@ -74,6 +75,9 @@ final class TurnHistoryAnalyzer: ObservableObject {
             }
         }
 
+        if assistantLines >= 20 && parsedLines == 0 {
+            Sentinel.report("usage-jsonl-format", detail: "\(assistantLines) assistant lines, none parsed")
+        }
         return results.sorted { $0.timestamp > $1.timestamp }
     }
 }
@@ -93,7 +97,7 @@ struct TurnHistoryView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [.bgDeep, .bgMid, .bgDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+            AppBackground()
                 .ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 14) {
