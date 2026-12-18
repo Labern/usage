@@ -206,7 +206,7 @@ final class UsageMonitor: ObservableObject {
     /// A figure as Settings › Decimals asks for it. A reset (0) or spent (100) allowance stays whole.
     func shownPercent(_ whole: Double, precise: Double?) -> Double {
         guard settings.showDecimals, whole > 0, whole < 100, let precise else { return whole }
-        return precise
+        return min(precise, 99.9)       // never rounds to "100.0%" while something is left
     }
 
     /// The headline number as shown.
@@ -517,11 +517,11 @@ final class UsageMonitor: ObservableObject {
             Sentinel.report("usage-api-shape", detail: "top-level keys: " + json.keys.sorted().joined(separator: ", "))
         }
         if let fiveHour = json["five_hour"] as? [String: Any] {
-            newSessionPercent = (fiveHour["utilization"] as? NSNumber)?.doubleValue
+            newSessionPercent = usedPercent(fiveHour)
             if let s = fiveHour["resets_at"] as? String { newSessionResets = UsageAPI.parseDate(s) }
         }
         if let sevenDay = json["seven_day"] as? [String: Any] {
-            newWeeklyPercent = (sevenDay["utilization"] as? NSNumber)?.doubleValue
+            newWeeklyPercent = usedPercent(sevenDay)
             if let s = sevenDay["resets_at"] as? String { newWeeklyResets = UsageAPI.parseDate(s) }
         }
         FetchLog.append(["ok": true,
@@ -534,7 +534,7 @@ final class UsageMonitor: ObservableObject {
         // Model-scoped weekly limit (the top model's own allowance, e.g. Fable).
         if let limits = json["limits"] as? [[String: Any]] {
             for limit in limits where (limit["kind"] as? String) == "weekly_scoped" {
-                newTopModelPercent = (limit["percent"] as? NSNumber)?.doubleValue
+                newTopModelPercent = usedPercent(limit, whole: "percent", precise: "percent_precise")
                 newTopModelPrecise = (limit["percent_precise"] as? NSNumber)?.doubleValue
                 if let r = limit["resets_at"] as? String { newTopModelResets = UsageAPI.parseDate(r) }
                 if let scope = limit["scope"] as? [String: Any],

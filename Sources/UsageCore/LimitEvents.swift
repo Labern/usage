@@ -110,13 +110,17 @@ public func limitStillApplies(_ event: LimitEvent, figures: LimitFigures, now: D
         if scope == .model { return false }
         // claude.ai checked since the limit was hit and you're below 99%: you're back
         // (a Reset Token was used, or it reset early), or it was never the account's limit.
-        if let fetched = figures.fetchedAt, fetched > event.timestamp, let percent, percent < 99 { return false }
+        // A limit of a kind we don't know may be one model's, so at 99% it doesn't count either.
+        if let fetched = figures.fetchedAt, fetched > event.timestamp, let percent,
+           percent < (scope == .unknown ? 100 : 99) { return false }
         let resets = event.resetsAt ?? (byWeek ? figures.weeklyResetsAt : figures.sessionResetsAt)
         return resets.map { $0 > now } ?? false
     case .wrapUp:
         // A wrap-up line carries no reset time, so the real usage decides:
         // if usage has since reset, the limit is over.
-        if let percent { return percent >= 99 }
-        return now.timeIntervalSince(event.timestamp) < 15 * 60
+        // At 99% there's still something left, so only a fresh line counts.
+        let fresh = now.timeIntervalSince(event.timestamp) < 15 * 60
+        if let percent { return percent >= 100 || (percent >= 99 && fresh) }
+        return fresh
     }
 }

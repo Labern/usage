@@ -734,3 +734,28 @@ final class MenuBarTextTests: XCTestCase {
                        ["[Ultra] 75%  ›  Resets Tue 11:00", "75%  ›  Resets Tue 11:00", "[Ultra] 75%", "75%"])
     }
 }
+
+final class LastPercentTests: XCTestCase {
+    func testReads99UntilReallySpent() {
+        XCTAssertEqual(usedPercent(["utilization": 100, "utilization_precise": 99.1]), 99)
+        XCTAssertEqual(usedPercent(["utilization": 100, "utilization_precise": 100]), 100)
+        XCTAssertEqual(usedPercent(["utilization": 79, "utilization_precise": 78.1]), 79)
+        XCTAssertEqual(usedPercent(["utilization": 100, "utilization_precise": NSNull()]), 100)
+        XCTAssertEqual(usedPercent(["utilization": 100, "utilization_precise": 99.6, "locked_reason": "limit"]), 100)
+        XCTAssertEqual(usedPercent(["percent": 100, "percent_precise": 99.5], whole: "percent", precise: "percent_precise"), 99)
+        XCTAssertNil(usedPercent([:]))
+    }
+
+    func testAnOldWrapUpDoesNotMean99IsOut() {
+        let now = parseUsageDate("2026-12-21T12:00:00.000Z")!
+        func applies(_ week: Double, hoursAgo: Double) -> Bool {
+            let event = LimitEvent(kind: .wrapUp, timestamp: now.addingTimeInterval(-hoursAgo * 3600), resetsAt: nil, limitType: nil, sessionPath: "")
+            let figures = LimitFigures(fetchedAt: now, hasSession: false, sessionPercent: nil, sessionResetsAt: nil,
+                                       weeklyPercent: week, weeklyResetsAt: now.addingTimeInterval(86_400))
+            return limitStillApplies(event, figures: figures, now: now)
+        }
+        XCTAssertFalse(applies(99, hoursAgo: 48))
+        XCTAssertTrue(applies(99, hoursAgo: 0.1))
+        XCTAssertTrue(applies(100, hoursAgo: 48))
+    }
+}
