@@ -1295,6 +1295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UpdateWatcher.shared.start()
         #if PERSONAL_BUILD
         // `Usage --open-manual` / `--open-feedback`: open that window at launch (for testing resizing).
         #endif

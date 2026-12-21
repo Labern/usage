@@ -87,7 +87,7 @@ BUNDLE_ID="com.local.claudeusagemonitor"
 xattr -cr "$APP"
 IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null)"
 DEV_ID="$(echo "$IDENTITIES" | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)"
-APPLE_DEV="$(echo "$IDENTITIES" | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | grep -i paradoxica | head -1)"
+APPLE_DEV="$(echo "$IDENTITIES" | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | { grep -i paradoxica || true; } | head -1)"
 if [ -z "$APPLE_DEV" ]; then
   APPLE_DEV="$(echo "$IDENTITIES" | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1)"
 fi
@@ -106,6 +106,10 @@ else
 fi
 
 echo "Built $APP"
+
+# USAGE_BUNDLE_ONLY=1: stop at the built bundle (GitHub's Mac builds it this way; it's
+# installed on Labern's Mac from there).
+if [ "${USAGE_BUNDLE_ONLY:-}" = "1" ]; then exit 0; fi
 
 if [ "$MODE" = "production" ]; then
   mkdir -p dist

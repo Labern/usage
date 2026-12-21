@@ -326,3 +326,13 @@ Measured before → after on 730 MB of transcripts (67 files):
   must be the web view's `uiDelegate` and return a view from `createWebViewWith`, or the button does nothing.
 - A menu bar app has no Edit menu, so ⌘V does nothing in a web view (the emailed code couldn't be pasted).
   `UsageMain.editingMenu()` supplies one; it is never visible.
+
+## Updates without anyone at the Mac (2026-12-21)
+
+- Every push to `feature/new-claude-window-hotkey` makes GitHub test and build Usage on a Mac
+  (`.github/workflows/build-mac.yml`); the app is kept as `Usage.app.tgz` on branch `build/usage-app`.
+  It is ad-hoc signed (no certificate on GitHub's Mac).
+- Installing: unpack it over `/Applications/Usage.app` (rsync in place, keeps the sign-in).
+- `UpdateWatcher` restarts Usage by itself within ~40 s of its program being replaced.
+- `build_app.sh`: `USAGE_BUNDLE_ONLY=1` stops after building; it no longer fails on a Mac without a
+  PARADOXICA certificate.
