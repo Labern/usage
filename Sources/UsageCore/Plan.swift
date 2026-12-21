@@ -77,7 +77,7 @@ public func usageHasSession(_ json: [String: Any]) -> Bool {
 /// if it's today, otherwise the day and the time ("Mon 11:00").
 public func resetMomentText(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
     if calendar.isDate(date, inSameDayAs: now) {
-        return date.formatted(date: .omitted, time: .shortened)
+        return clockText(date)
     }
     return date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
 }

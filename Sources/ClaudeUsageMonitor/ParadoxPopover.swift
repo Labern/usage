@@ -705,12 +705,7 @@ struct ParadoxPopover: View {
         let burn = monitor.settings.showBurn && !out
             // At this session's pace, always a time: hidden when it fell after the
             // reset, which read as broken (Labern, 2026-12-08: "burn broken again").
-            ? (weekOnly
-                ? sessionRunOutEstimate(percent: monitor.syncState.weeklyPercent,
-                                        resetsAt: monitor.syncState.weeklyResetsAt, capAtReset: false,
-                                        windowLength: 7 * 86_400)
-                : sessionRunOutEstimate(percent: monitor.syncState.sessionPercent,
-                                        resetsAt: monitor.syncState.sessionResetsAt, capAtReset: false))
+            ? monitor.burnAt
             : nil
         var weeklyShown: Double?, topShown: Double?
         if showModelUsage, let weekly = monitor.syncState.weeklyPercent {
@@ -721,7 +716,7 @@ struct ParadoxPopover: View {
         }
         return ParadoxPopoverData(
             percent: monitor.headlinePercent,
-            newSession: weekOnly ? nil : monitor.syncState.sessionResetsAt?.formatted(date: .omitted, time: .shortened),
+            newSession: weekOnly ? nil : monitor.syncState.sessionResetsAt.map { clockText($0) },
             sessionIn: weekOnly ? nil : monitor.syncState.sessionResetsAt.map(durationUntil),
             // Model Usage can be hidden only in Centred; Standard always shows it.
             weekly: weeklyShown,
@@ -1029,9 +1024,7 @@ func resetsDescription(_ r: LimitResets, topModel: String?) -> String {
     }.joined(separator: " · ")
 }
 
-/// "21:40" today; "Wed 11:50" on another day, so a time past midnight can't read as tonight.
+/// "21:40" today; "Wed 11:50" within the week; "14 Jan 02:18" beyond it.
 func burnTimeText(_ date: Date) -> String {
-    let time = date.formatted(date: .omitted, time: .shortened)
-    if Calendar.current.isDateInToday(date) { return time }
-    return date.formatted(.dateTime.weekday(.abbreviated)) + " " + time
+    burnMomentText(date)
 }

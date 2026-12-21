@@ -77,6 +77,10 @@ struct SyncState: Codable {
     /// The same for plans with a session: use outside this Mac's Claude Code (app, web,
     /// phone), read from the session's percentage (ElsewhereUsage.swift).
     var sessionElsewhere: ElsewhereUsage?
+    /// Where the burn prediction paces from when a limit was reset part-way through its
+    /// window (a Reset Token): the moment it fell and what it fell to (Pace.swift).
+    var weekBaseline: PaceBaseline?
+    var sessionBaseline: PaceBaseline?
 
     static let empty = SyncState()
 }
@@ -263,6 +267,18 @@ final class UsageMonitor: ObservableObject {
         syncState.weeklyResetsAt.map { resetMomentText($0) }
     }
 
+    /// When the limit the wheel shows runs out at the pace so far: the week's on a plan
+    /// without sessions, the session's otherwise. Paced from the last reset within the
+    /// window, if there was one, not from a start the figure no longer counts from.
+    var burnAt: Date? {
+        hasSession
+            ? burnEstimate(percent: syncState.sessionPercent, resetsAt: syncState.sessionResetsAt,
+                           windowLength: 5 * 3600, baseline: syncState.sessionBaseline)
+            : burnEstimate(percent: syncState.weeklyPrecise ?? syncState.weeklyPercent,
+                           resetsAt: syncState.weeklyResetsAt,
+                           windowLength: 7 * 86_400, baseline: syncState.weekBaseline)
+    }
+
     var isConnected: Bool { syncState.hasConnectedOnce }
 
     var phoneURL: String {
@@ -293,7 +309,7 @@ final class UsageMonitor: ObservableObject {
         } else if settings.showNextSession, !hasSession, let week = weeklyResetText {
             segments.append("Resets \(week)")
         } else if settings.showNextSession, let resets = syncState.sessionResetsAt {
-            segments.append("New session at \(resets.formatted(date: .omitted, time: .shortened))")
+            segments.append("New session at \(clockText(resets))")
         }
         if settings.showModelUsage, topModelExhausted, let name = syncState.topModelName {
             // Fable's own week is spent: worth knowing before you pick it.
@@ -363,6 +379,7 @@ final class UsageMonitor: ObservableObject {
     func start() {
         guard !hasStarted else { return }
         hasStarted = true
+        adoptLoggedWeekReset()
         // Event-driven: macOS wakes us when a transcript changes (FSEvents), so
         // with Claude idle Usage does no work at all. The first scan resumes from
         // the read positions saved last time; a slow safety-net scan catches
@@ -460,6 +477,18 @@ final class UsageMonitor: ObservableObject {
                 }
             }
         }
+    }
+
+    /// A week that was reset before this was being watched for: the fetch log shows when
+    /// the figure fell, so the burn prediction is right from the first launch, not from
+    /// the next reset.
+    private func adoptLoggedWeekReset() {
+        guard !hasSession, let resetsAt = syncState.weeklyResetsAt, resetsAt > Date() else { return }
+        if let known = syncState.weekBaseline, sameWindow(known.windowEndsAt, resetsAt) { return }
+        guard let drop = lastDrop(in: FetchLog.weeklyReadings(), since: resetsAt.addingTimeInterval(-7 * 86_400))
+        else { return }
+        syncState.weekBaseline = PaceBaseline(at: drop.at, percent: drop.percent, windowEndsAt: resetsAt)
+        saveSyncState(syncState)
     }
 
     /// The plan changes rarely: read it at most every ten minutes.
@@ -570,6 +599,11 @@ final class UsageMonitor: ObservableObject {
 
         // A plan without a session (Ultra) has only the week to show.
         if newSessionPercent == nil, !hasSession, let weekly = newWeeklyPercent {
+            syncState.weekBaseline = paceBaseline(
+                syncState.weekBaseline,
+                previousPercent: syncState.weeklyPrecise ?? syncState.weeklyPercent,
+                previousWindowEndsAt: syncState.weeklyResetsAt,
+                percent: preciseWeeklyPercent(json) ?? weekly, windowEndsAt: newWeeklyResets)
             noteWeeklyRise(json, weekly: weekly, resets: newWeeklyResets)
             syncState.sessionPercent = nil
             syncState.sessionResetsAt = nil
@@ -593,6 +627,11 @@ final class UsageMonitor: ObservableObject {
             statusMessage = "Connected, but couldn't find usage numbers in the response — Anthropic may have changed the API shape."
             return
         }
+
+        syncState.sessionBaseline = paceBaseline(
+            syncState.sessionBaseline,
+            previousPercent: syncState.sessionPercent, previousWindowEndsAt: syncState.sessionResetsAt,
+            percent: sessionPercent, windowEndsAt: newSessionResets)
 
         // Three cases for what the API response tells us:
         let delta = turnPercentImpact(
@@ -1107,6 +1146,14 @@ struct MenuContentView: View {
         }
     }
 
+    /// Legacy's burn line. A session's shows only while it falls before the reset, as it
+    /// always has; on a plan without sessions it is the week's.
+    private var legacyBurn: Date? {
+        guard !monitor.weeklyExhausted, let at = monitor.burnAt else { return nil }
+        if monitor.hasSession, let resets = monitor.syncState.sessionResetsAt, at >= resets { return nil }
+        return at
+    }
+
     private var standardBody: some View {
         ZStack {
             AppBackground()
@@ -1170,14 +1217,15 @@ struct MenuContentView: View {
                 HStack(spacing: 20) {
                     GaugeView(percent: monitor.headlinePercent, decimals: monitor.settings.showDecimals)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Session usage")
+                        Text(monitor.hasSession ? "Session usage" : "Weekly usage")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.55))
                         Text("real number from your Claude account")
                             .font(.system(size: 13))
                             .foregroundStyle(.white.opacity(0.4))
                             .fixedSize(horizontal: false, vertical: true)
-                        if let weekly = monitor.syncState.weeklyPercent {
+                        // On a plan without sessions the wheel is the week: no second copy of it.
+                        if monitor.hasSession, let weekly = monitor.syncState.weeklyPercent {
                             Text("Weekly: " + percentText(monitor.shownPercent(weekly, precise: monitor.syncState.weeklyPrecise), decimals: monitor.settings.showDecimals))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.6))
@@ -1188,8 +1236,12 @@ struct MenuContentView: View {
                                 .foregroundStyle(.white.opacity(0.6))
                                 .help("Weekly usage of \(monitor.syncState.topModelName ?? "the top model")'s own allowance")
                         }
-                        if let resets = monitor.syncState.sessionResetsAt {
-                            Text("New session at \(resets.formatted(date: .omitted, time: .shortened))")
+                        if monitor.hasSession, let resets = monitor.syncState.sessionResetsAt {
+                            Text("New session at \(clockText(resets))")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Color.accentTeal)
+                        } else if !monitor.hasSession, let resets = monitor.weeklyResetText {
+                            Text("Resets \(resets)")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(Color.accentTeal)
                         }
@@ -1214,16 +1266,13 @@ struct MenuContentView: View {
                     }
                 }
 
-                if !minimalist, let predicted = sessionRunOutEstimate(
-                    percent: monitor.syncState.sessionPercent,
-                    resetsAt: monitor.syncState.sessionResetsAt
-                ) {
+                if !minimalist, let predicted = legacyBurn {
                     Divider().background(Color.white.opacity(0.1))
                     HStack(spacing: 7) {
                         Image(systemName: "hourglass")
                             .font(.system(size: 13))
                             .foregroundStyle(.white.opacity(0.4))
-                        Text("Predicted usage burn at \(predicted.formatted(date: .omitted, time: .shortened)), in \(durationUntil(predicted))")
+                        Text("Predicted usage burn at \(burnMomentText(predicted)), in \(durationUntil(predicted))")
                             .font(.system(size: 15))
                             .foregroundStyle(.white.opacity(0.75))
                         Spacer()
@@ -1391,8 +1440,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registerToggleHotKey()
 
         // Measure the menu bar again whenever something that moves items changes.
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(menuBarMayHaveChanged),
-                                                          name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        // The front app, the Space (a full-screen app hides the whole bar), waking and unlocking.
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification,
+                     NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
+                     NSWorkspace.sessionDidBecomeActiveNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(menuBarMayHaveChanged),
+                                                              name: name, object: nil)
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(menuBarMayHaveChanged),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         if let window = item.button?.window {
@@ -1471,6 +1525,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let full: NSAttributedString = titles.first ?? plainTitle("", button)
         let nothing = plainTitle(image == nil ? "\(Int(percent.rounded()))%" : "", button)
+        measure(button)
         let title: NSAttributedString = titles.first { fits($0, button: button) } ?? nothing
 
         // Only touch the button when something changed: each set relays out the menu bar.
@@ -1521,9 +1576,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The item's right edge, and its width besides the title, when last seen properly laid out.
     private var rightEdge: CGFloat?
     private var besidesTitle: CGFloat = 40
-    /// The narrowest title that got hidden anyway (a front app whose menus run past the
-    /// notch). Forgotten when the front app or the screen changes.
+    /// The narrowest title that got hidden anyway: a front app whose menus run past the
+    /// notch, or an item arriving beside this one. Forgotten when the front app or the
+    /// screen changes, and when the item's own right edge moves (see `measure`).
     private var tooWide = CGFloat.infinity
+    /// The right edge the item settled at once that title had been given up.
+    private var tooWideEdge: CGFloat?
 
     /// The gap the notch leaves in the menu bar, in screen coordinates.
     private func notchGap(_ screen: NSScreen?) -> ClosedRange<CGFloat>? {
@@ -1548,17 +1606,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return rightEdge - gap.upperBound - besidesTitle - 4
     }
 
+    /// Reads where the item sits, once it has laid out. Run once before each choice of title.
+    ///
+    /// A title that got hidden is remembered as too wide, but only for the neighbours it
+    /// was hidden among. It used to be remembered until the front app changed: another
+    /// item appearing for a few seconds (a recording light, a download, a call) cut the
+    /// title down, and it stayed cut down with the room long since back (2026-12-21:
+    /// "[Ultra] 26.1%" alone, with 120 pt of empty bar beside it).
+    private func measure(_ button: NSStatusBarButton) {
+        guard let window = button.window, Date().timeIntervalSince(shownAt) > 0.5, !lastTitleKey.isEmpty
+        else { return }   // not laid out yet: what's there can't be trusted
+        if itemHidden(button) {
+            // A little under the width itself, so the same words with wider digits
+            // ("21.1%" then "25.4%") aren't tried, and hidden, one after another.
+            if shownWidth > 0 { tooWide = min(tooWide, shownWidth - 6) }
+            tooWideEdge = nil
+            return
+        }
+        let edge = window.frame.maxX
+        if tooWide < .infinity {
+            if let learnedAt = tooWideEdge {
+                // The neighbours changed since: what didn't fit then may fit now.
+                if abs(edge - learnedAt) > 2 { tooWide = .infinity; tooWideEdge = nil }
+            } else {
+                tooWideEdge = edge
+            }
+        }
+        rightEdge = edge
+        besidesTitle = max(0, window.frame.width - shownWidth)
+    }
+
     /// Whether macOS would show the item with this title.
     private func fits(_ title: NSAttributedString, button: NSStatusBarButton) -> Bool {
         guard let window = button.window else { return true }
-        if Date().timeIntervalSince(shownAt) > 0.5, !lastTitleKey.isEmpty {   // laid out: what's there can be trusted
-            if itemHidden(button) {
-                if shownWidth > 0 { tooWide = min(tooWide, shownWidth) }
-            } else {
-                rightEdge = window.frame.maxX
-                besidesTitle = max(0, window.frame.width - shownWidth)
-            }
-        }
         let width = title.size().width
         if rightEdge == nil, notchGap(window.screen ?? NSScreen.main) != nil { return false }   // not measured yet
         return width < tooWide && width <= (roomForTitle(button) ?? .infinity)
@@ -1573,6 +1653,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func menuBarMayHaveChanged() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             self?.tooWide = .infinity
+            self?.tooWideEdge = nil
             self?.refresh()
         }
     }
@@ -1678,6 +1759,20 @@ enum FetchLog {
         handle.seekToEndOfFile(); handle.write(line); try? handle.close()
         appendsSinceTrim += 1
         if appendsSinceTrim >= 200 { appendsSinceTrim = 0; trim() }
+    }
+
+    /// The week's figure at each successful fetch still in the log, oldest first.
+    static func weeklyReadings() -> [(at: Date, percent: Double)] {
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        let iso = ISO8601DateFormatter()
+        var readings: [(at: Date, percent: Double)] = []
+        for line in data.split(separator: 0x0A) {
+            guard let entry = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                  let stamp = entry["at"] as? String, let at = iso.date(from: stamp),
+                  let weekly = (entry["weekly"] as? NSNumber)?.doubleValue else { continue }
+            readings.append((at: at, percent: weekly))
+        }
+        return readings
     }
 
     private static func trim() {

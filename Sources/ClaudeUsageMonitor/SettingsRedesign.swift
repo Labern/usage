@@ -478,7 +478,7 @@ struct BrandSlider: View {
             // the window (Settings can be dragged by its background elsewhere).
             .overlay(SliderMouseArea { fraction in
                 let raw = range.lowerBound + Double(fraction) * (range.upperBound - range.lowerBound)
-                let snapped = (raw / step).rounded() * step
+                let snapped = ((raw / step).rounded() * step * 1000).rounded() / 1000   // 0.85, not 0.8500000000000001
                 let clamped = min(max(snapped, range.lowerBound), range.upperBound)
                 if abs(clamped - value) > 0.0001 { value = clamped }
             })
@@ -488,8 +488,8 @@ struct BrandSlider: View {
         .accessibilityValue(Text("\(Int((value * 100).rounded()))%"))
         .accessibilityAdjustableAction { direction in
             switch direction {
-            case .increment: value = min(value + step, range.upperBound)
-            case .decrement: value = max(value - step, range.lowerBound)
+            case .increment: value = min(((value + step) * 1000).rounded() / 1000, range.upperBound)
+            case .decrement: value = max(((value - step) * 1000).rounded() / 1000, range.lowerBound)
             @unknown default: break
             }
         }

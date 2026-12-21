@@ -605,9 +605,29 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         }
     }
     private var appResignObserver: NSObjectProtocol?
+    private var anchorProvider: (() -> NSRect?)?
+    private var side = WindowSide.left
+
+    /// Keeps Settings beside the popover, never under it. The popover floats above every
+    /// window, grows with Size and moves with the menu bar item: at 130% it covered the
+    /// slider that had just been dragged, and every switch on the right (2026-12-21).
+    private func keepClearOfPopover() {
+        guard let window, window.isVisible, let anchor = anchorProvider?(),
+              window.frame.intersection(anchor).width > 20 else { return }
+        positionWindow(window, relativeTo: anchor, side: side)
+    }
 
     func show(monitor: UsageMonitor, anchorFrame: NSRect?, side: WindowSide) {
+        anchorProvider = { [weak monitor] in monitor?.anchorFrameProvider?() }
+        self.side = side
         if let window = window {
+            // Beside the popover as it is now, not where it was the first time: the menu
+            // bar item moves as its title and its neighbours change, and the window used
+            // to come back where it first opened, under the popover or well away from it.
+            if !window.isVisible {
+                positionWindow(window, relativeTo: anchorFrame, side: side)
+                fit(height: Self.pageHeight(monitor))
+            }
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
@@ -621,7 +641,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         settingsWatch = monitor.$settings
             .map { _ in () }
             .debounce(for: .milliseconds(60), scheduler: DispatchQueue.main)   // rapid clicks → one resize
-            .sink { [weak self] in self?.fit(height: Self.pageHeight(monitor)) }
+            .sink { [weak self] in
+                self?.fit(height: Self.pageHeight(monitor))
+                // Once the popover has taken its new size, and again once the menu bar
+                // item (which it hangs from) has settled at its new width.
+                for delay in [0.3, 1.2] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self?.keepClearOfPopover() }
+                }
+            }
         hosting.sizingOptions = []
         if #available(macOS 13.3, *) { hosting.safeAreaRegions = [] }  // no hidden-title-bar inset: the page is the window
         let window = EscClosingWindow(contentViewController: hosting)

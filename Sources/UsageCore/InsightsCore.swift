@@ -112,7 +112,7 @@ public func generateInsights(
         result.append(Insight(
             icon: "⏳",
             title: "Predicted end of session",
-            detail: "Based on current usage, you will run out at \(runOut.formatted(date: .omitted, time: .shortened)).",
+            detail: "Based on current usage, you will run out at \(clockText(runOut)).",
             tone: .warning
         ))
     }

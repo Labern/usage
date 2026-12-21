@@ -37,14 +37,14 @@ extension UsageMonitor {
                                        wrapping: false, resets: limitResets?.total)
             }
             guard sessionExhausted, let resets = syncState.sessionResetsAt else { return nil }
-            return LimitNoticeData(newSession: resets.formatted(date: .omitted, time: .shortened),
+            return LimitNoticeData(newSession: clockText(resets),
                                    refillIn: durationUntil(resets), wrapping: false, resets: limitResets?.total)
         }
         let resets = event.resetsAt
             ?? (limitScope(event.limitType) == .weekly || !hasSession ? syncState.weeklyResetsAt : syncState.sessionResetsAt)
         let time = resets.map { date in
             Calendar.current.isDateInToday(date)
-                ? date.formatted(date: .omitted, time: .shortened)
+                ? clockText(date)
                 : date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
         }
         return LimitNoticeData(newSession: time, refillIn: resets.map(durationUntil), wrapping: isWrappingUp,
