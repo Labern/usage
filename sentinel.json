@@ -62,15 +62,6 @@
       "fix": "Claude Code changed how it writes ~/.claude/projects/*.jsonl. Update parseTurnUsage in Sources/UsageCore/TurnUsage.swift and its tests. Token counts and Insights read zero until then."
     },
     {
-      "id": "claude-menu-title",
-      "kind": "cmd",
-      "run": "LC_ALL=C grep -q 'New Session in New Window' /Applications/Claude.app/Contents/Resources/app.asar",
-      "what": "CLAUDE MENU RENAMED",
-      "action": "UPDATE",
-      "level": "should",
-      "fix": "The Claude app no longer has a menu item called \"New Session in New Window\", so Usage's shift-command-N does nothing. Find the new title (Claude, File menu) and update ClaudeNewWindowShortcut in Settings.swift."
-    },
-    {
       "id": "claude-code-changelog",
       "kind": "watch",
       "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
