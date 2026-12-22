@@ -1615,16 +1615,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Reads where the item sits, once it has laid out. Run once before each choice of title.
     ///
-    /// Two things were wrong here until 2026-12-21, both seen live on Labern's Mac:
-    /// - Items slide about for a moment when one arrives or leaves beside them, and can
-    ///   pass under the notch on the way (00:00:24: the purple recording light came back
-    ///   and Usage was at 843 for an instant, then settled clear of the notch at 876). One
-    ///   glimpse of that counted as "hidden", and the title was cut down for nothing. Now
-    ///   only a title still hidden a second later is too wide, and an edge is believed
-    ///   only once it has stopped moving.
-    /// - What was learned as too wide was kept until the front app changed, with the room
-    ///   long since back ("[Ultra] 26.1%" alone, 120 pt of empty bar beside it). Now it is
-    ///   kept only for the neighbours it was learned among.
+    /// Until 2026-12-22 any title seen hidden was remembered as too wide until the front
+    /// app changed. An item arriving beside Usage for a few seconds (macOS's purple
+    /// recording light, which arrives wide and then shrinks) cut the title down, and it
+    /// stayed cut down with the room long since back: "[Ultra] 26.1%" alone with 120 pt
+    /// of empty bar beside it, "[Ultra]" gone from a bar that had shown it a minute
+    /// before. Now a hide is confirmed a second later (items also slide about for a
+    /// moment), a hide the notch explains is answered by measuring, not remembering,
+    /// and what is remembered is kept only for the neighbours it was learned among.
     private func measure(_ button: NSStatusBarButton) {
         guard let window = button.window, Date().timeIntervalSince(shownAt) > 0.5, !lastTitleKey.isEmpty
         else { return }   // not laid out yet: what's there can't be trusted
@@ -1634,10 +1632,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if itemHidden(button) {
             guard let since = hiddenSince else { hiddenSince = Date(); lookAgain(1.0); return }
             guard Date().timeIntervalSince(since) >= 0.9 else { return }
-            // A little under the width itself, so the same words with wider digits
-            // ("21.1%" then "25.4%") aren't tried, and hidden, one after another.
-            if shownWidth > 0 { tooWide = min(tooWide, shownWidth - 6) }
-            tooWideEdge = nil
+            let frame = window.frame
+            if window.isVisible, shownWidth > 0, frame.width >= shownWidth,
+               let screen = window.screen ?? NSScreen.main, let gap = notchGap(screen),
+               frame.maxX > gap.upperBound, frame.maxX <= screen.frame.maxX {
+                // Pushed under the notch by something beside it (00:03:44: the recording
+                // light arrives 67 pt wide and settles at 34; Usage sat hidden at 845…1085,
+                // its true place). The room from there says which title fits, and the room
+                // is measured again when the edge moves back. Nothing to remember.
+                rightEdge = frame.maxX
+                besidesTitle = max(0, frame.width - shownWidth)
+            } else if shownWidth > 0 {
+                // Hidden with room by the sums: a front app whose menus run past the notch.
+                // A little under the width itself, so the same words with wider digits
+                // ("21.1%" then "25.4%") aren't tried, and hidden, one after another.
+                tooWide = min(tooWide, shownWidth - 6)
+                tooWideEdge = nil
+            }
             return
         }
         hiddenSince = nil
