@@ -1534,6 +1534,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             lastTitleKey = key
             shownWidth = title.size().width
             shownAt = Date()
+            hiddenSince = nil
+            edgeSeen = nil
             button.attributedTitle = title
             // Look again once the bar has laid out: there may be room for more, or too little.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in self?.refresh() }
@@ -1606,24 +1608,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return rightEdge - gap.upperBound - besidesTitle - 4
     }
 
+    /// When the item was first seen hidden with the title it has now.
+    private var hiddenSince: Date?
+    /// A right edge seen once: taken as the item's own only when it is seen again, at rest.
+    private var edgeSeen: (edge: CGFloat, at: Date)?
+
     /// Reads where the item sits, once it has laid out. Run once before each choice of title.
     ///
-    /// A title that got hidden is remembered as too wide, but only for the neighbours it
-    /// was hidden among. It used to be remembered until the front app changed: another
-    /// item appearing for a few seconds (a recording light, a download, a call) cut the
-    /// title down, and it stayed cut down with the room long since back (2026-12-21:
-    /// "[Ultra] 26.1%" alone, with 120 pt of empty bar beside it).
+    /// Two things were wrong here until 2026-12-21, both seen live on Labern's Mac:
+    /// - Items slide about for a moment when one arrives or leaves beside them, and can
+    ///   pass under the notch on the way (00:00:24: the purple recording light came back
+    ///   and Usage was at 843 for an instant, then settled clear of the notch at 876). One
+    ///   glimpse of that counted as "hidden", and the title was cut down for nothing. Now
+    ///   only a title still hidden a second later is too wide, and an edge is believed
+    ///   only once it has stopped moving.
+    /// - What was learned as too wide was kept until the front app changed, with the room
+    ///   long since back ("[Ultra] 26.1%" alone, 120 pt of empty bar beside it). Now it is
+    ///   kept only for the neighbours it was learned among.
     private func measure(_ button: NSStatusBarButton) {
         guard let window = button.window, Date().timeIntervalSince(shownAt) > 0.5, !lastTitleKey.isEmpty
         else { return }   // not laid out yet: what's there can't be trusted
+        let lookAgain = { (delay: TimeInterval) in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.refresh() }
+        }
         if itemHidden(button) {
+            guard let since = hiddenSince else { hiddenSince = Date(); lookAgain(1.0); return }
+            guard Date().timeIntervalSince(since) >= 0.9 else { return }
             // A little under the width itself, so the same words with wider digits
             // ("21.1%" then "25.4%") aren't tried, and hidden, one after another.
             if shownWidth > 0 { tooWide = min(tooWide, shownWidth - 6) }
             tooWideEdge = nil
             return
         }
+        hiddenSince = nil
         let edge = window.frame.maxX
+        if let known = rightEdge, abs(edge - known) > 2 {
+            // On the move: wait until it is seen in the same place twice.
+            guard let seen = edgeSeen, abs(seen.edge - edge) <= 2 else {
+                edgeSeen = (edge, Date())
+                lookAgain(0.5)
+                return
+            }
+            guard Date().timeIntervalSince(seen.at) >= 0.4 else { return }
+        }
+        edgeSeen = nil
         if tooWide < .infinity {
             if let learnedAt = tooWideEdge {
                 // The neighbours changed since: what didn't fit then may fit now.
