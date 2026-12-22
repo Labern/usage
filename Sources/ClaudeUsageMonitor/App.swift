@@ -1577,6 +1577,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         report["left"] = Int(frame.minX)
         report["right"] = Int(frame.maxX)
         report["notchEnds"] = Int(notchEnds)
+        report["leftNeighbours"] = Int(leftNeighbours)
         sharedMonitor.menuBarReport = report
     }
 
@@ -1622,7 +1623,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func roomForTitle(_ button: NSStatusBarButton) -> CGFloat? {
         guard let rightEdge, let gap = notchGap(button.window?.screen ?? NSScreen.main), rightEdge > gap.upperBound
         else { return nil }
-        return rightEdge - gap.upperBound - besidesTitle - 4
+        return rightEdge - gap.upperBound - leftNeighbours - besidesTitle - 4
+    }
+
+    /// The other apps' items between the notch and this one, when last looked. They take
+    /// their width out of the room: growing into them pushes one under the notch and macOS
+    /// hides this item for it. Until 2026-12-22 the room was counted as if Usage were the
+    /// leftmost item; with MuMaster (36 pt) to its left the full title was tried, hidden and
+    /// cut down again every time the front app changed, every few seconds on a busy Mac.
+    private var leftNeighbours: CGFloat = 0
+    private var leftNeighboursAt = Date.distantPast
+    /// What `leftNeighbours` was when `tooWide` was learned.
+    private var tooWideLeft: CGFloat = 0
+
+    /// Total width of the status items sitting between `notchEnd` and `frame`, from the
+    /// window list (positions only: no permission needed, nothing of their contents).
+    private func widthOfItemsToTheLeft(of frame: NSRect, notchEnd: CGFloat) -> CGFloat {
+        if Date().timeIntervalSince(leftNeighboursAt) < 1 { return leftNeighbours }
+        leftNeighboursAt = Date()
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]
+        else { return leftNeighbours }
+        // The window list counts from the top of the first screen; AppKit from its bottom.
+        let top = (NSScreen.screens.first?.frame.maxY ?? frame.maxY) - frame.maxY
+        var total: CGFloat = 0
+        for info in list {
+            guard (info[kCGWindowLayer as String] as? Int) == Int(CGWindowLevelForKey(.statusWindow)),
+                  let dict = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: dict as CFDictionary),
+                  bounds.height < 60, abs(bounds.minY - top) < 8,
+                  bounds.minX >= notchEnd - 1, bounds.maxX <= frame.minX + 1 else { continue }
+            total += bounds.width
+        }
+        return total
     }
 
     /// When the item was first seen hidden with the title it has now.
@@ -1668,12 +1700,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard Date().timeIntervalSince(seen.at) >= 0.4 else { return }
         }
         edgeSeen = nil
+        if let gap = notchGap(window.screen ?? NSScreen.main) {
+            leftNeighbours = widthOfItemsToTheLeft(of: window.frame, notchEnd: gap.upperBound)
+        }
         if tooWide < .infinity {
             if let learnedAt = tooWideEdge {
                 // The neighbours changed since: what didn't fit then may fit now.
-                if abs(edge - learnedAt) > 2 { tooWide = .infinity; tooWideEdge = nil; triedWider = false }
+                if abs(edge - learnedAt) > 2 || abs(leftNeighbours - tooWideLeft) > 2 {
+                    tooWide = .infinity; tooWideEdge = nil; triedWider = false
+                }
             } else {
                 tooWideEdge = edge
+                tooWideLeft = leftNeighbours
                 tryWiderOnce()
             }
         }

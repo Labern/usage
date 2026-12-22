@@ -357,6 +357,11 @@ Check through `http://127.0.0.1:8731/api/status` (`build`, `menuBar`), `state.js
   not remembered"): with a front app whose menus pass the notch the title flapped every 3 s between
   full-and-hidden and short-and-shown, for as long as that app was in front. Caught from
   `/api/status` (`hidden` true with `room` ≥ `needs`) minutes after installing.
+- **Other apps' items to the LEFT of Usage** (MuMaster, 36 pt, appeared at about 00:30): the room was
+  counted as if Usage were leftmost, so the full title was tried, hidden and cut down again at every
+  front-app change. `widthOfItemsToTheLeft` reads the status items' positions from the window list
+  (layer 25, positions only) and takes their width out of the room. `/api/status` reports
+  `leftNeighbours`. To see the whole bar without a screenshot: CGWindowListCopyWindowInfo, layer 25.
 - **Burn prediction weeks out.** A Reset Token zeroed the week at 21:22 on the 21st; the pace was still
   spread over the whole week, so "Predicted token burn at Fri 15:26" meant mid-January while the truth
   was 04:37 the next morning, before the 11:00 reset. `Pace.swift`: `PaceBaseline` (kept in
