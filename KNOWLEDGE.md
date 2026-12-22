@@ -346,13 +346,17 @@ Check through `http://127.0.0.1:8731/api/status` (`build`, `menuBar`), `state.js
 
 - **Menu bar title cut down and left cut down** (the main fault). macOS's purple recording light
   arrives beside Usage 67 pt wide and settles at 34. For those seconds Usage is under the notch, hidden,
-  at its true frame (seen: 845…1085). The app took one glimpse of "hidden" as "this width is too wide"
+  (a hidden item is parked with its left edge at 839…845, whatever hid it: its frame says NOTHING
+  about the room). The app took one glimpse of "hidden" as "this width is too wide"
   and kept that until the front app changed: `[Ultra]` gone, or `[Ultra] 26.1%` alone with 120 pt of
-  empty bar. Now (`AppDelegate.measure`): a hide is confirmed a second later; a hide the notch explains
-  is answered by adopting the hidden frame's right edge (room is arithmetic, nothing remembered); only
-  a hide with room by the sums (a front app's menus past the notch) sets `tooWide`, and that is dropped
-  when the right edge moves, the front app or Space changes, or the Mac wakes. Checked live: the same
-  squeeze that cut the title on 7153dde and 1dc912b left it whole on 1a65f3d, twice.
+  empty bar. Now (`AppDelegate.measure`): a hide is confirmed a second later; `tooWide` is dropped
+  when the right edge moves, the front app or Space changes, or the Mac wakes; and it gets ONE second
+  try after 8 s still (`tryWiderOnce`), because the light's arrival hides the title for a couple of
+  seconds and then it fits again.
+  **Do not read a right edge off a hidden frame.** Build 1a65f3d/e0b35c7 did ("a squeeze is measured,
+  not remembered"): with a front app whose menus pass the notch the title flapped every 3 s between
+  full-and-hidden and short-and-shown, for as long as that app was in front. Caught from
+  `/api/status` (`hidden` true with `room` ≥ `needs`) minutes after installing.
 - **Burn prediction weeks out.** A Reset Token zeroed the week at 21:22 on the 21st; the pace was still
   spread over the whole week, so "Predicted token burn at Fri 15:26" meant mid-January while the truth
   was 04:37 the next morning, before the 11:00 reset. `Pace.swift`: `PaceBaseline` (kept in
@@ -375,7 +379,7 @@ Check through `http://127.0.0.1:8731/api/status` (`build`, `menuBar`), `state.js
 - Left alone on purpose: the per-turn fetch (5 s cooldown; 338 requests in the busiest hour, no 429 in
   the log) because per-turn impacts depend on it; `[Ultra]` dropped first when room is short (his rule).
 - macOS 26 notes: status items are hosted by Control Centre (the item's window belongs to its pid);
-  a hidden item keeps a truthful frame; System Events' `frontmost` is wrong for an accessory app
+  a hidden item is parked at left ≈ 840 (its frame is no guide to the room); System Events' `frontmost` is wrong for an accessory app
   (`lsappinfo front` is right); a background Bash task on the Mac cannot post keystrokes.
 - Two sessions worked on this branch at once that night (the other added `UpdateWatcher` and the GitHub
   build): fetch and rebase before every push.

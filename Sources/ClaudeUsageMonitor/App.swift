@@ -1632,14 +1632,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Reads where the item sits, once it has laid out. Run once before each choice of title.
     ///
-    /// Until 2026-12-22 any title seen hidden was remembered as too wide until the front
-    /// app changed. An item arriving beside Usage for a few seconds (macOS's purple
-    /// recording light, which arrives wide and then shrinks) cut the title down, and it
-    /// stayed cut down with the room long since back: "[Ultra] 26.1%" alone with 120 pt
-    /// of empty bar beside it, "[Ultra]" gone from a bar that had shown it a minute
-    /// before. Now a hide is confirmed a second later (items also slide about for a
-    /// moment), a hide the notch explains is answered by measuring, not remembering,
-    /// and what is remembered is kept only for the neighbours it was learned among.
+    /// Until 2026-12-22 one glimpse of the item hidden was remembered as "too wide" until the
+    /// front app changed. An item arriving beside Usage for a few seconds (macOS's purple
+    /// recording light) cut the title down, and it stayed cut down with the room long since
+    /// back: "[Ultra] 26.1%" alone with 120 pt of empty bar beside it. Now a hide is
+    /// confirmed a second later (items also slide about for a moment), what is learned is
+    /// kept only for the neighbours it was learned among, and it gets one second chance.
     private func measure(_ button: NSStatusBarButton) {
         guard let window = button.window, Date().timeIntervalSince(shownAt) > 0.5, !lastTitleKey.isEmpty
         else { return }   // not laid out yet: what's there can't be trusted
@@ -1649,23 +1647,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if itemHidden(button) {
             guard let since = hiddenSince else { hiddenSince = Date(); lookAgain(1.0); return }
             guard Date().timeIntervalSince(since) >= 0.9 else { return }
-            let frame = window.frame
-            if window.isVisible, shownWidth > 0, frame.width >= shownWidth,
-               let screen = window.screen ?? NSScreen.main, let gap = notchGap(screen),
-               frame.maxX > gap.upperBound, frame.maxX <= screen.frame.maxX {
-                // Pushed under the notch by something beside it (00:03:44: the recording
-                // light arrives 67 pt wide and settles at 34; Usage sat hidden at 845…1085,
-                // its true place). The room from there says which title fits, and the room
-                // is measured again when the edge moves back. Nothing to remember.
-                rightEdge = frame.maxX
-                besidesTitle = max(0, frame.width - shownWidth)
-            } else if shownWidth > 0 {
-                // Hidden with room by the sums: a front app whose menus run past the notch.
-                // A little under the width itself, so the same words with wider digits
-                // ("21.1%" then "25.4%") aren't tried, and hidden, one after another.
-                tooWide = min(tooWide, shownWidth - 6)
-                tooWideEdge = nil
-            }
+            // A hidden item's frame says nothing about the room: macOS parks it with its
+            // left edge just under the notch's end (839…845 here) whatever hid it. So the
+            // only thing to learn is that this width did not show. A little under the
+            // width itself, so the same words with wider digits ("21.1%" then "25.4%")
+            // aren't tried, and hidden, one after another.
+            if shownWidth > 0 { tooWide = min(tooWide, shownWidth - 6) }
+            tooWideEdge = nil
             return
         }
         hiddenSince = nil
@@ -1683,13 +1671,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if tooWide < .infinity {
             if let learnedAt = tooWideEdge {
                 // The neighbours changed since: what didn't fit then may fit now.
-                if abs(edge - learnedAt) > 2 { tooWide = .infinity; tooWideEdge = nil }
+                if abs(edge - learnedAt) > 2 { tooWide = .infinity; tooWideEdge = nil; triedWider = false }
             } else {
                 tooWideEdge = edge
+                tryWiderOnce()
             }
         }
         rightEdge = edge
         besidesTitle = max(0, window.frame.width - shownWidth)
+    }
+
+    /// Whether the wider title has had its second chance since the front app, the Space or
+    /// the neighbours last changed.
+    private var triedWider = false
+
+    /// Some hides pass by themselves: the recording light arriving hid the full title for a
+    /// couple of seconds (00:03:44), after which it fitted exactly where it had before. So
+    /// what was learned is tried again, once, when the bar has been still for a while. If
+    /// it is hidden again (a front app's menus really are in the way) that stands until the
+    /// front app, the Space or the neighbours change: two blinks at most, never a loop.
+    private func tryWiderOnce() {
+        guard !triedWider else { return }
+        triedWider = true
+        let learned = tooWide, edge = tooWideEdge
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            guard let self, self.tooWide == learned, self.tooWideEdge == edge else { return }
+            self.tooWide = .infinity
+            self.tooWideEdge = nil
+            self.refresh()
+        }
     }
 
     /// Whether macOS would show the item with this title.
@@ -1710,6 +1720,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             self?.tooWide = .infinity
             self?.tooWideEdge = nil
+            self?.triedWider = false
             self?.refresh()
         }
     }
