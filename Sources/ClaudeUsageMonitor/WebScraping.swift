@@ -69,6 +69,7 @@ final class ConnectWindowController: NSObject, WKNavigationDelegate, WKUIDelegat
         window.isReleasedWhenClosed = false
         window.contentView = container
         window.center()
+        window.level = .floating   // Settings floats: an ordinary window opened underneath it
         window.makeKeyAndOrderFront(nil)
         self.window = window
 
@@ -97,6 +98,7 @@ final class ConnectWindowController: NSObject, WKNavigationDelegate, WKUIDelegat
         popup.isReleasedWhenClosed = false
         popup.contentView = view
         popup.center()
+        popup.level = .floating
         popup.makeKeyAndOrderFront(nil)
         popupView = view
         popupWindow = popup

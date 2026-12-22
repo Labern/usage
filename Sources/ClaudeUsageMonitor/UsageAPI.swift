@@ -48,7 +48,9 @@ enum UsageAPI {
     static func captureAndPersistCookies(completion: @escaping (Bool) -> Void) {
         WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
             let claudeCookies = cookies.filter { $0.domain.contains("claude.ai") }
-            guard !claudeCookies.isEmpty else {
+            // Signed in means the cookie every request needs is there. "Done" pressed on the
+            // sign-in page itself used to save what cookies there were over a working sign-in.
+            guard claudeCookies.contains(where: { $0.name == "lastActiveOrg" }) else {
                 completion(false)
                 return
             }

@@ -1365,9 +1365,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--open-feedback") { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { FeedbackManualWindows.shared.openFeedback() } }
         sharedMonitor.start()
 
-        // Launch automatically at login from now on. Idempotent — registering
-        // when already registered is a harmless no-op.
-        if SMAppService.mainApp.status != .enabled {
+        // Launch automatically at login, unless Settings › Open at login is off: this used
+        // to register again at every launch whatever the switch said.
+        if sharedMonitor.settings.launchAtLogin, SMAppService.mainApp.status != .enabled {
             try? SMAppService.mainApp.register()
         }
 
@@ -1421,6 +1421,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         refresh()
+
+        // "5s ago" and "In 10h 50m" are measured against monitor.now, which only moved at
+        // a fetch: an open popover showed ages up to a minute old.
+        ageTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            if self?.popover.isShown == true { sharedMonitor.now = Date() }
+        }
+        // The popover sits above every window. A sign-in window, Feedback or the Manual
+        // opening underneath it was half covered: the popover gives way. (Settings is
+        // placed beside it and keeps it open, as a live preview.)
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self, self.popover.isShown, let window = note.object as? NSWindow,
+                  let popoverWindow = self.popover.contentViewController?.view.window,
+                  window !== popoverWindow, window.title != "Usage Settings", window.isVisible,
+                  window.frame.intersects(popoverWindow.frame) else { return }
+            self.popover.close()
+        }
 
         // objectWillChange fires before the new value is actually stored, so
         // defer the read by one runloop tick to pick up the settled value.
@@ -1497,6 +1513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 
     private var refreshQueued = false
+    private var ageTimer: Timer?
     /// What the button's title was last set to, so an unchanged title isn't set again.
     private var lastTitleKey = ""
 
@@ -1701,7 +1718,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A spin of the pie as a turn lands: only when the icon is the pie, never with Reduce Motion.
         guard sharedMonitor.settings.menuIcon == .pie,
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        pulseTimer?.invalidate()
+        // One spin at a time. Each new turn used to start the spin again, and nothing else is
+        // drawn while it spins: with turns landing faster than a spin lasts (several agents
+        // at once) the title never changed and the bar was never measured again.
+        guard pulseTimer == nil else { return }
         var elapsed = 0.0
         let interval = 1.0 / 24.0
         let duration = 0.55
@@ -1728,6 +1748,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if popover.isShown {
             popover.close()
         } else {
+            sharedMonitor.now = Date()   // ages as of now, not as of the last fetch
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             NSApp.activate(ignoringOtherApps: true)
         }

@@ -27,7 +27,7 @@ final class UpdateWatcher {
         let path = Bundle.main.bundlePath
         let relaunch = Process()
         relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
-        relaunch.arguments = ["-c", "sleep 2; /usr/bin/open \"$0\"", path]
+        relaunch.arguments = ["-c", "sleep 2; /usr/bin/open -g \"$0\"", path]
         try? relaunch.run()
         NSApplication.shared.terminate(nil)
     }

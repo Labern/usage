@@ -614,6 +614,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private func keepClearOfPopover() {
         guard let window, window.isVisible, let anchor = anchorProvider?(),
               window.frame.intersection(anchor).width > 20 else { return }
+        // Not while the Size slider is being dragged: it reads the pointer in the window's
+        // own coordinates, so moving the window under it would drag the value along.
+        guard NSEvent.pressedMouseButtons == 0 else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.keepClearOfPopover() }
+            return
+        }
         positionWindow(window, relativeTo: anchor, side: side)
     }
 

@@ -31,6 +31,9 @@ struct BrandSegment<T: Hashable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private func choose(_ option: T) {
+        // The one already chosen: nothing to do. ("Minimalist" clicked again used to
+        // write its default layout over Centred.)
+        guard option != selection else { return }
         withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.88)) { selection = option }
     }
 

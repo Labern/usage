@@ -155,3 +155,17 @@ final class PaceTests: XCTestCase {
                        week.formatted(.dateTime.day().month(.abbreviated)) + " " + clockText(week))
     }
 }
+
+/// The week's percent per unit of local cost (ElsewhereUse.swift).
+final class WeeklyFactorTests: XCTestCase {
+    func testOneReadingCannotSwampTheFactor() throws {
+        // 3% of the week while this Mac did almost nothing: a cloud session's work.
+        // Unbounded, the reading is 3000 and a twentieth of it made the factor 150.
+        let learned = try XCTUnwrap(learnedWeeklyFactor(previous: 0.5, rise: 3, localCost: 0.001))
+        XCTAssertEqual(learned, 0.5 + (5 - 0.5) * 0.05, accuracy: 0.0001)
+    }
+
+    func testAnOrdinaryHigherReadingCountsInFull() throws {
+        XCTAssertEqual(try XCTUnwrap(learnedWeeklyFactor(previous: 0.1, rise: 1, localCost: 2)), 0.12, accuracy: 0.001)
+    }
+}

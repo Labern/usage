@@ -62,7 +62,12 @@ public func learnedWeeklyFactor(previous: Double?, rise: Double, localCost: Doub
     guard rise > 0, localCost > 0 else { return previous }
     let seen = rise / localCost
     guard let previous, previous > 0 else { return seen }
-    return previous + (seen - previous) * (seen < previous ? 0.3 : 0.05)
+    // The ratio has no ceiling: a little local work while a lot is done elsewhere (a cloud
+    // session) reads thousands of times too high, and a twentieth of that swamped the
+    // figure, pricing every local turn after it absurdly. One reading counts for ten times
+    // the figure at most.
+    let reading = min(seen, previous * 10)
+    return previous + (reading - previous) * (reading < previous ? 0.3 : 0.05)
 }
 
 /// Which of claude.ai's rows moved most. Its rows are whole percents, so often
