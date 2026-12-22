@@ -336,3 +336,46 @@ Measured before → after on 730 MB of transcripts (67 files):
 - `UpdateWatcher` restarts Usage by itself within ~40 s of its program being replaced.
 - `build_app.sh`: `USAGE_BUNDLE_ONLY=1` stops after building; it no longer fails on a Mac without a
   PARADOXICA certificate.
+
+## The audit of 2026-12-21/22 (what was wrong, what was changed, how it was checked)
+
+Labern: "Usage app has not been working well recently." Later, mid-audit: "STOP TAKING OVER THE SCREEN.
+JUST MAKE THE APP WORK." So: **no keystrokes, clicks or screenshots on his Mac** unless he asks again.
+Check through `http://127.0.0.1:8731/api/status` (`build`, `menuBar`), `state.json`, `fetch-log.jsonl`,
+`swift test`, and `Usage --render`.
+
+- **Menu bar title cut down and left cut down** (the main fault). macOS's purple recording light
+  arrives beside Usage 67 pt wide and settles at 34. For those seconds Usage is under the notch, hidden,
+  at its true frame (seen: 845…1085). The app took one glimpse of "hidden" as "this width is too wide"
+  and kept that until the front app changed: `[Ultra]` gone, or `[Ultra] 26.1%` alone with 120 pt of
+  empty bar. Now (`AppDelegate.measure`): a hide is confirmed a second later; a hide the notch explains
+  is answered by adopting the hidden frame's right edge (room is arithmetic, nothing remembered); only
+  a hide with room by the sums (a front app's menus past the notch) sets `tooWide`, and that is dropped
+  when the right edge moves, the front app or Space changes, or the Mac wakes. Checked live: the same
+  squeeze that cut the title on 7153dde and 1dc912b left it whole on 1a65f3d, twice.
+- **Burn prediction weeks out.** A Reset Token zeroed the week at 21:22 on the 21st; the pace was still
+  spread over the whole week, so "Predicted token burn at Fri 15:26" meant mid-January while the truth
+  was 04:37 the next morning, before the 11:00 reset. `Pace.swift`: `PaceBaseline` (kept in
+  `SyncState.weekBaseline` / `sessionBaseline`), set when the figure falls by more than 1.5 within one
+  window, found in the fetch log at launch for a week already under way (`adoptLoggedWeekReset`). The
+  week's burn uses `weeklyPrecise`. Over six days away it shows a date ("14 Jan 02:18").
+  Checked live: popover said 04:37 at 00:09:48 with 38.5% used; by hand, 04:37:49.
+- **One clock style.** `.shortened` gives "2:18" in en_GB while `.hour().minute()` gives "02:18":
+  every time of day now goes through `clockText`.
+- **Settings and the popover.** The Settings window was reused where it first opened, while the menu
+  bar item (and the popover hanging from it) moves; at Size 130% the popover covered the slider and
+  every switch on the right. Now re-anchored on each open and whenever the popover comes over it.
+  NOT watched on screen (he stopped the screen tests first).
+- **Legacy on a plan without sessions** said "Session usage" over the week's figure with no reset time:
+  now "Weekly usage", "Resets …" and the week's burn. NOT watched on screen.
+- Checked and sound on 7153dde: the figures against claude.ai's raw response; every Settings control
+  writes the right key and redraws the bar (5 presets, 3 icons, 3 pie colours, 4 separators, the
+  everything-off fallback); API Credits opens the Console sign-in; the ⌘E hotkey with Chrome, Finder
+  and Claude in front; 3 fetch failures in 2,043, all "offline".
+- Left alone on purpose: the per-turn fetch (5 s cooldown; 338 requests in the busiest hour, no 429 in
+  the log) because per-turn impacts depend on it; `[Ultra]` dropped first when room is short (his rule).
+- macOS 26 notes: status items are hosted by Control Centre (the item's window belongs to its pid);
+  a hidden item keeps a truthful frame; System Events' `frontmost` is wrong for an accessory app
+  (`lsappinfo front` is right); a background Bash task on the Mac cannot post keystrokes.
+- Two sessions worked on this branch at once that night (the other added `UpdateWatcher` and the GitHub
+  build): fetch and rebase before every push.
