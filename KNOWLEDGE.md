@@ -362,6 +362,8 @@ Check through `http://127.0.0.1:8731/api/status` (`build`, `menuBar`), `state.js
   front-app change. `widthOfItemsToTheLeft` reads the status items' positions from the window list
   (layer 25, positions only) and takes their width out of the room. `/api/status` reports
   `leftNeighbours`. To see the whole bar without a screenshot: CGWindowListCopyWindowInfo, layer 25.
+  What is learned is also kept per front app for ten minutes (`learnedByApp`): forgetting it at every
+  change of front app retried the full title each time the same app came forward again.
 - **Burn prediction weeks out.** A Reset Token zeroed the week at 21:22 on the 21st; the pace was still
   spread over the whole week, so "Predicted token burn at Fri 15:26" meant mid-January while the truth
   was 04:37 the next morning, before the 11:00 reset. `Pace.swift`: `PaceBaseline` (kept in

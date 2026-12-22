@@ -1708,10 +1708,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // The neighbours changed since: what didn't fit then may fit now.
                 if abs(edge - learnedAt) > 2 || abs(leftNeighbours - tooWideLeft) > 2 {
                     tooWide = .infinity; tooWideEdge = nil; triedWider = false
+                    learnedByApp.removeAll()
                 }
             } else {
                 tooWideEdge = edge
                 tooWideLeft = leftNeighbours
+                learnedByApp[frontApp] = Learned(tooWide: tooWide, edge: edge, left: leftNeighbours, at: Date())
                 tryWiderOnce()
             }
         }
@@ -1736,6 +1738,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, self.tooWide == learned, self.tooWideEdge == edge else { return }
             self.tooWide = .infinity
             self.tooWideEdge = nil
+            self.learnedByApp[self.frontApp] = nil   // learned again, and kept, if it is hidden again
             self.refresh()
         }
     }
@@ -1753,13 +1756,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.refresh() }
     }
 
-    /// The screen or the front app changed: what didn't fit before may fit now.
+    /// What was learned with each app in front: its menus are what takes the room.
+    private struct Learned { let tooWide: CGFloat, edge: CGFloat, left: CGFloat, at: Date }
+    private var learnedByApp: [String: Learned] = [:]
+    private var frontApp: String { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "" }
+
+    /// The screen or the front app changed: what didn't fit before may fit now. But not for
+    /// an app it was learned with in the last ten minutes: forgetting at every change of
+    /// front app meant the full title was tried, hidden and cut down each time that app came
+    /// forward again (seen every five seconds on 2026-12-22, 00:45).
     @objc private func menuBarMayHaveChanged() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            self?.tooWide = .infinity
-            self?.tooWideEdge = nil
-            self?.triedWider = false
-            self?.refresh()
+            guard let self else { return }
+            if let known = self.learnedByApp[self.frontApp], Date().timeIntervalSince(known.at) < 600 {
+                self.tooWide = known.tooWide
+                self.tooWideEdge = known.edge
+                self.tooWideLeft = known.left
+                self.triedWider = true
+            } else {
+                self.tooWide = .infinity
+                self.tooWideEdge = nil
+                self.triedWider = false
+            }
+            self.refresh()
         }
     }
 
