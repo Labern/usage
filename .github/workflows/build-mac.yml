@@ -1,0 +1,33 @@
+# Builds and tests Usage on a GitHub Mac whenever the working branch changes, and
+# keeps the finished app on the branch `build/usage-app` (Usage.app.tgz), from which
+# it is installed on Labern's Mac. Not signed with his certificate: ad-hoc.
+name: Build Usage for the Mac
+on:
+  push:
+    branches: [feature/new-claude-window-hotkey]
+permissions:
+  contents: write
+concurrency: { group: build-mac, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: swift test
+      - name: Build
+        run: USAGE_BUNDLE_ONLY=1 ./build_app.sh
+      - name: Keep the app on build/usage-app
+        run: |
+          set -euo pipefail
+          APP="${TMPDIR:-/tmp}/usage-build/Usage.app"
+          codesign --verify --strict "$APP"
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
+          tar -czf "$OUT/Usage.app.tgz" -C "$(dirname "$APP")" Usage.app
+          echo "${GITHUB_SHA::7}" > "$OUT/COMMIT"
+          cd "$OUT"; git init -q -b build/usage-app
+          git -c user.name=github-actions -c user.email=actions@github.com commit -q --allow-empty -m "Usage ${GITHUB_SHA::7}"
+          git add -A
+          git -c user.name=github-actions -c user.email=actions@github.com commit -q -m "Usage ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:build/usage-app

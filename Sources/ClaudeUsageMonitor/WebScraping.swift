@@ -5,11 +5,23 @@ import AppKit
 /// them to navigate anywhere specific or click anything on the page — once
 /// login cookies exist in this persistent WKWebsiteDataStore, UsageAPI can
 /// call the real usage endpoint directly. No element picking required.
-final class ConnectWindowController: NSObject, WKNavigationDelegate {
+final class ConnectWindowController: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var window: NSWindow?
     private var webView: WKWebView?
+    /// "Continue with Google" opens its own window; without one the button does nothing.
+    private var popupWindow: NSWindow?
+    private var popupView: WKWebView?
     private var statusLabel: NSTextField?
     var onDone: (() -> Void)?
+    private let startURL: URL
+    private let title: String
+    private let prompt: String
+
+    init(startURL: URL = URL(string: "https://claude.ai/login")!, title: String = "Connect Claude Account",
+         prompt: String = "Log into your Claude account, then click Done. No need to navigate anywhere else.") {
+        self.startURL = startURL; self.title = title; self.prompt = prompt
+        super.init()
+    }
 
     func show() {
         let config = WKWebViewConfiguration()
@@ -21,6 +33,7 @@ final class ConnectWindowController: NSObject, WKNavigationDelegate {
 
         let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: totalWidth, height: totalHeight - barHeight), configuration: config)
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.autoresizingMask = [.width, .height]
         self.webView = webView
 
@@ -33,7 +46,7 @@ final class ConnectWindowController: NSObject, WKNavigationDelegate {
         doneButton.bezelStyle = .rounded
         doneButton.frame = NSRect(x: 12, y: 8, width: 160, height: 28)
 
-        let label = NSTextField(labelWithString: "Log into your Claude account, then click Done. No need to navigate anywhere else.")
+        let label = NSTextField(labelWithString: prompt)
         label.frame = NSRect(x: 182, y: 0, width: totalWidth - 194, height: barHeight)
         label.textColor = .white
         label.font = .systemFont(ofSize: 11)
@@ -52,22 +65,62 @@ final class ConnectWindowController: NSObject, WKNavigationDelegate {
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered, defer: false
         )
-        window.title = "Connect Claude Account"
+        window.title = title
+        window.isReleasedWhenClosed = false
         window.contentView = container
         window.center()
+        window.level = .floating   // Settings floats: an ordinary window opened underneath it
         window.makeKeyAndOrderFront(nil)
         self.window = window
 
         NSApp.activate(ignoringOtherApps: true)
-        webView.load(URLRequest(url: URL(string: "https://claude.ai/login")!))
+        webView.load(URLRequest(url: startURL))
     }
 
     @objc private func doneTapped() {
+        closePopup()
         window?.close()
         onDone?()
     }
 
+    // MARK: Pop-ups
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        closePopup()
+        // The page that asked must be given a view made with this configuration.
+        let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 520, height: 660), configuration: configuration)
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        let popup = NSWindow(contentRect: view.frame, styleMask: [.titled, .closable, .resizable],
+                             backing: .buffered, defer: false)
+        popup.title = navigationAction.request.url?.host ?? "Sign in"
+        popup.isReleasedWhenClosed = false
+        popup.contentView = view
+        popup.center()
+        popup.level = .floating
+        popup.makeKeyAndOrderFront(nil)
+        popupView = view
+        popupWindow = popup
+        return view
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        if webView === popupView { closePopup() }
+    }
+
+    /// The pop-up has no address bar: its title says whose page this is.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if webView === popupView, let host = webView.url?.host { popupWindow?.title = host }
+    }
+
+    private func closePopup() {
+        popupWindow?.close()
+        popupWindow = nil
+        popupView = nil
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        statusLabel?.stringValue = "Log into your Claude account, then click Done. No need to navigate anywhere else."
+        statusLabel?.stringValue = prompt
     }
 }

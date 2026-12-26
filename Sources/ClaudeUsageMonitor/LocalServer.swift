@@ -4,6 +4,12 @@ import CoreImage
 import AppKit
 import WebKit
 
+// The whole of this file is Labern's own build only (PERSONAL_BUILD). A published
+// build has no web server in it at all: nothing listens on the network, and none
+// of these routes exist in the binary. Checked at release by looking for "/api/"
+// in the shipped program (build_app.sh --production).
+#if PERSONAL_BUILD
+
 /// Minimal HTTP server (no third-party deps) so a phone on the same Wi-Fi
 /// can load a live-updating dashboard. Read-only, LAN-only by nature (no
 /// port forwarding set up), no auth — this mirrors what you'd already see
@@ -65,7 +71,7 @@ final class LocalUsageServer {
 
         // Debug-only: lets us inspect the real claude.ai usage API schema
         // live, instead of guessing field names.
-        if path == "/api/debug-usage-raw" {
+        if path == "/api/debug-usage-raw", connection.endpointIsLoopback {   // this Mac only, never the network
             UsageAPI.fetchRawUsageJSON { result in
                 let body: Data
                 switch result {
@@ -83,10 +89,18 @@ final class LocalUsageServer {
         // persistent store (domain + name only, never values) so we can see
         // whether login is reaching our app's store at all, and if so, for
         // which domain.
-        if path == "/api/debug-cookies" {
+        if path == "/api/debug-cookies", connection.endpointIsLoopback {   // this Mac only, never the network
             WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
                 let list = cookies.map { ["domain": $0.domain, "name": $0.name, "expires": $0.expiresDate?.description ?? "session"] }
                 let body = (try? JSONSerialization.data(withJSONObject: list, options: [.prettyPrinted])) ?? Data("[]".utf8)
+                self.send(status: "200 OK", contentType: "application/json", body: body, on: connection)
+            }
+            return
+        }
+
+        if path == "/api/debug-sniff", connection.endpointIsLoopback {   // this Mac only, never the network
+            ResetSniffer.run { out in
+                let body = (try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted])) ?? Data("{}".utf8)
                 self.send(status: "200 OK", contentType: "application/json", body: body, on: connection)
             }
             return
@@ -112,7 +126,7 @@ final class LocalUsageServer {
     }
 
     private func send(status: String, contentType: String, body: Data, on connection: NWConnection) {
-        let header = "HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.count)\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\n\r\n"
+        let header = "HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.count)\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n"
         var responseData = Data(header.utf8)
         responseData.append(body)
         connection.send(content: responseData, completion: .contentProcessed { _ in
@@ -259,3 +273,19 @@ setInterval(poll, 1000);
 </body>
 </html>
 """
+
+extension NWConnection {
+    /// True when the other end is this Mac (127.0.0.1 or ::1).
+    var endpointIsLoopback: Bool {
+        if case let .hostPort(host, _) = endpoint {
+            switch host {
+            case .ipv4(let a): return a == .loopback
+            case .ipv6(let a): return a == .loopback
+            case .name(let n, _): return n == "localhost"
+            @unknown default: return false
+            }
+        }
+        return false
+    }
+}
+#endif
