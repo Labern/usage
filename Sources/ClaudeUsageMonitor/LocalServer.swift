@@ -4,6 +4,12 @@ import CoreImage
 import AppKit
 import WebKit
 
+// The whole of this file is Labern's own build only (PERSONAL_BUILD). A published
+// build has no web server in it at all: nothing listens on the network, and none
+// of these routes exist in the binary. Checked at release by looking for "/api/"
+// in the shipped program (build_app.sh --production).
+#if PERSONAL_BUILD
+
 /// Minimal HTTP server (no third-party deps) so a phone on the same Wi-Fi
 /// can load a live-updating dashboard. Read-only, LAN-only by nature (no
 /// port forwarding set up), no auth — this mirrors what you'd already see
@@ -92,7 +98,6 @@ final class LocalUsageServer {
             return
         }
 
-        #if PERSONAL_BUILD
         if path == "/api/debug-sniff", connection.endpointIsLoopback {   // this Mac only, never the network
             ResetSniffer.run { out in
                 let body = (try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted])) ?? Data("{}".utf8)
@@ -100,7 +105,6 @@ final class LocalUsageServer {
             }
             return
         }
-        #endif
 
         var status = "200 OK"
         var contentType = "text/html; charset=utf-8"
@@ -122,7 +126,7 @@ final class LocalUsageServer {
     }
 
     private func send(status: String, contentType: String, body: Data, on connection: NWConnection) {
-        let header = "HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.count)\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\n\r\n"
+        let header = "HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.count)\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n"
         var responseData = Data(header.utf8)
         responseData.append(body)
         connection.send(content: responseData, completion: .contentProcessed { _ in
@@ -284,3 +288,4 @@ extension NWConnection {
         return false
     }
 }
+#endif

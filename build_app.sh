@@ -14,6 +14,8 @@ cd "$(dirname "$0")"
 MODE="personal"
 [ "${1:-}" = "--production" ] && MODE="production"
 
+VERSION="1.0.1"   # the one place the version is written
+
 # Ship gate: a production build refuses while SHIP_BLOCKERS.md has an unticked item.
 if [ "$MODE" = "production" ] && grep -q '^- \[ \]' SHIP_BLOCKERS.md 2>/dev/null; then
   echo "✗ Not shipping: SHIP_BLOCKERS.md still has open items:" >&2
@@ -24,8 +26,22 @@ fi
 
 if [ "$MODE" = "personal" ]; then
   swift build -c release -Xswiftc -DPERSONAL_BUILD
+  BIN=".build/release/Usage"
 else
-  swift build -c release
+  # Universal: Apple Silicon and Intel Macs in one program.
+  swift build -c release --arch arm64 --arch x86_64
+  BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Usage"   # the folder differs between Swift versions
+  # Leak gate: a published build has no web server and no test switches in it.
+  # 1.0.0 went out as the personal build, answering on port 8731 to anyone on
+  # the same network. This stops that ever shipping again.
+  LEAKS="$(strings -a "$BIN" | grep -E 'NWListener|/api/debug|/api/status|--open-manual|--open-settings|--open-feedback|--cycle-looks|Access-Control-Allow-Origin' || true)"
+  if [ -n "$LEAKS" ]; then
+    echo "✗ Not shipping: the production program contains personal-build code:" >&2
+    echo "$LEAKS" | sort -u | head -20 >&2
+    exit 1
+  fi
+  ARCHS="$(lipo -archs "$BIN")"
+  case "$ARCHS" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "✗ Not shipping: expected a universal program, got: $ARCHS" >&2; exit 1 ;; esac
 fi
 echo "› $MODE build"
 
@@ -37,7 +53,7 @@ rm -rf "$APP"
 mkdir -p "$(dirname "$APP")"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-cp .build/release/Usage "$APP/Contents/MacOS/Usage"
+cp "$BIN" "$APP/Contents/MacOS/Usage"
 
 if [ -f "icon/AppIcon.icns" ]; then
   cp "icon/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
@@ -46,7 +62,7 @@ fi
 cp Resources/paradox-lockup.svg Resources/paradox-horizontal.svg "$APP/Contents/Resources/"
 cp MANUAL.md "$APP/Contents/Resources/MANUAL.md"   # the Manual, written by Labern
 
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -64,7 +80,11 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>$VERSION</string>
+    <key>CFBundleVersion</key>
+    <string>$VERSION</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
     <key>LSUIElement</key>
     <true/>
     <key>NSHighResolutionCapable</key>

@@ -194,7 +194,9 @@ final class UsageMonitor: ObservableObject {
     private let settingsWindow = SettingsWindowController()
     let turnHistoryAnalyzer = TurnHistoryAnalyzer()
     private let turnHistoryWindow = TurnHistoryWindowController()
-    let localServer = LocalUsageServer()
+    #if PERSONAL_BUILD
+    let localServer = LocalUsageServer()   // the phone dashboard: Labern's own build only
+    #endif
 
     @Published var statusMessage: String = ""
     /// What the menu bar shows and the room it has, for /api/status. Not published: it changes during a refresh.
@@ -281,10 +283,12 @@ final class UsageMonitor: ObservableObject {
 
     var isConnected: Bool { syncState.hasConnectedOnce }
 
+    #if PERSONAL_BUILD
     var phoneURL: String {
         let ip = getLocalIPAddress() ?? "127.0.0.1"
         return "http://\(ip):\(localServer.port)"
     }
+    #endif
 
     /// Menu bar text, respecting which segments are enabled in Settings.
     /// The pie icon (if enabled) is composed alongside this in MenuBarLabelView.
@@ -330,6 +334,7 @@ final class UsageMonitor: ObservableObject {
 
     func persistSettings() { saveSettings(settings) }
 
+    #if PERSONAL_BUILD
     func statusSnapshot() -> [String: Any] {
         var dict: [String: Any] = [
             "percent": estimatedPercent,
@@ -364,6 +369,7 @@ final class UsageMonitor: ObservableObject {
         }
         return dict
     }
+    #endif
 
     /// Minimum gap between real API calls — this is a single lightweight
     /// JSON request (not a full page render like the old DOM scraper), so
@@ -984,6 +990,7 @@ struct ConnectPanel: View {
     }
 }
 
+#if PERSONAL_BUILD
 // MARK: - Phone dashboard panel
 
 /// Opens a URL specifically in Chrome (not whatever the system default is) —
@@ -1036,6 +1043,7 @@ struct PhoneDashboardPanel: View {
         }
     }
 }
+#endif
 
 // MARK: - Inline turn row (used in main popover)
 
@@ -1284,10 +1292,12 @@ struct MenuContentView: View {
                     ConnectPanel(monitor: monitor)
                 }
 
+                #if PERSONAL_BUILD
                 if !minimalist {
                     Divider().background(Color.white.opacity(0.1))
                     PhoneDashboardPanel(monitor: monitor)
                 }
+                #endif
 
                 if !minimalist {
                 Divider().background(Color.white.opacity(0.1))
@@ -1346,8 +1356,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         UpdateWatcher.shared.start()
         #if PERSONAL_BUILD
-        // `Usage --open-manual` / `--open-feedback`: open that window at launch (for testing resizing).
-        #endif
+        // Test switches, Labern's own build only: `Usage --open-manual` / `--open-settings` /
+        // `--open-feedback` open that window at launch (for testing resizing); `--cycle-looks`
+        // changes look and icon like rapid clicking. None of this is in a published build.
         if CommandLine.arguments.contains("--open-manual") { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { FeedbackManualWindows.shared.openManual() } }
         let launchedAt = Date()
         if CommandLine.arguments.contains("--cycle-looks") {      // test: change look and icon like rapid clicking
@@ -1363,6 +1374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if CommandLine.arguments.contains("--open-settings") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { sharedMonitor.openSettings() } }
         if CommandLine.arguments.contains("--open-feedback") { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { FeedbackManualWindows.shared.openFeedback() } }
+        #endif
         sharedMonitor.start()
 
         // Launch automatically at login, unless Settings › Open at login is off: this used
