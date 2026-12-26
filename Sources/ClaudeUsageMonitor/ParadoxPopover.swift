@@ -949,6 +949,9 @@ func renderParadoxMockups(to folder: String) {
         print(url.path)
     }
     Brand.titleFace = "Canela-Regular"
+    #if PERSONAL_BUILD
+    renderProposals(to: dir)   // Credits three ways, and the paid version's proposals
+    #endif
 }
 
 @MainActor
